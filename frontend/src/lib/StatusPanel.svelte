@@ -430,7 +430,8 @@
     if (!menu) return
     const rel = menu.path
     const dir = menu.isDir ? rel : rel.split('/').slice(0, -1).join('/')
-    const full = activePath ? `${activePath}\\${dir.replace(/\//g, '\\')}` : ''
+    // 统一正斜杠：Linux 下反斜杠是合法文件名字符而非分隔符（与 Sidebar 保持一致）
+    const full = activePath ? `${activePath}/${dir}` : ''
     try {
       await openFolder(full)
     } catch (e) {
@@ -442,7 +443,7 @@
     const menu = contextMenu
     closeContextMenu()
     if (!menu) return
-    const full = activePath ? `${activePath}\\${menu.path.replace(/\//g, '\\')}` : menu.path
+    const full = activePath ? `${activePath}/${menu.path}` : menu.path
     await navigator.clipboard.writeText(full)
   }
 

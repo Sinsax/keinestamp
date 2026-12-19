@@ -99,6 +99,8 @@ fn main() {
             .map(|v| v.trim() == LORE_VERSION)
             .unwrap_or(false)
     {
+        ensure_executable(&lore_path);
+        ensure_executable(&loreserver_path);
         println!("cargo:warning=Lore 捆绑已就绪（{}）", out_dir.display());
         emit_env(&out_dir);
         copy_to_profile_dir(&out_dir);
@@ -135,6 +137,7 @@ fn main() {
             find_file(&tmp, &exe_name).unwrap_or_else(|| panic!("解压产物中未找到 {}", exe_name));
         let dst = out_dir.join(&exe_name);
         std::fs::copy(&src, &dst).expect("复制捆绑二进制失败");
+        ensure_executable(&dst);
     }
 
     std::fs::write(&version_file, LORE_VERSION).expect("写 version.txt 失败");
@@ -149,15 +152,17 @@ fn main() {
 /// 拷贝捆绑目录到构建产物目录（`target/<profile>/lore-bin`，与 exe 同目录）——
 /// 分发时 exe + lore-bin 两件套直接可用（CLI 与 GUI 构建均自动执行）。
 fn copy_to_profile_dir(out_dir: &Path) {
-    // OUT_DIR = target/<profile>/build/keinestamp-<hash>/out → 上 3 级 = target/<profile>
+    // OUT_DIR 布局随 Cargo 版本变化：旧 = target/<profile>/build/<crate>-<hash>/out，
+    // 新（Cargo 1.9x+）= target/<profile>/build/<crate>/<hash>/out。不能靠固定级数，
+    // 向上找到名为 build 的目录，它的父目录才是 target/<profile>。
     let Some(out_path) = std::env::var_os("OUT_DIR").map(PathBuf::from) else {
         println!("cargo:warning=无法读取 OUT_DIR，跳过拷贝 lore-bin 到 exe 同目录");
         return;
     };
     let Some(profile) = out_path
-        .parent()
-        .and_then(|p| p.parent())
-        .and_then(|p| p.parent())
+        .ancestors()
+        .find(|a| a.file_name().map(|n| n == "build").unwrap_or(false))
+        .and_then(|build| build.parent())
     else {
         println!(
             "cargo:warning=无法推导 profile 目录（{}），跳过拷贝",
@@ -191,10 +196,33 @@ fn copy_dir(src: &Path, dst: &Path) -> std::io::Result<()> {
             copy_dir(&from, &to)?;
         } else {
             std::fs::copy(&from, &to)?;
+            ensure_executable(&to);
         }
     }
     Ok(())
 }
+
+/// 上游 Linux tar.gz 中 lore/loreserver 的权限位是 0644（打包时未 chmod +x），
+/// 解压后直接 spawn 会报 Permission denied (os error 13)——统一补上执行位。
+/// Windows 不依赖权限位，空实现。
+#[cfg(unix)]
+fn ensure_executable(path: &Path) {
+    use std::os::unix::fs::PermissionsExt;
+    let Ok(meta) = std::fs::metadata(path) else {
+        return;
+    };
+    let mut perms = meta.permissions();
+    let mode = perms.mode();
+    if mode & 0o111 != 0o111 {
+        perms.set_mode(mode | 0o111);
+        if let Err(e) = std::fs::set_permissions(path, perms) {
+            println!("cargo:warning=设置执行权限失败（{}）: {}", path.display(), e);
+        }
+    }
+}
+
+#[cfg(not(unix))]
+fn ensure_executable(_path: &Path) {}
 
 fn emit_env(out_dir: &Path) {
     println!(

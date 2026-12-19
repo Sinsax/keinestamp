@@ -178,7 +178,7 @@ mod tests {
     #[test]
     fn resolve_site_name_falls_back_to_folder() {
         let mut meta = MetaConfig::default();
-        meta.project_root = PathBuf::from("F:\\proj\\33_示例项目_新1皮");
+        meta.project_root = Path::new("proj").join("33_示例项目_新1皮");
         meta.project_id = Some("deadbeef12345678".to_string());
         assert_eq!(resolve_site_name(&meta), "33__1");
     }
@@ -186,7 +186,7 @@ mod tests {
     #[test]
     fn resolve_site_name_falls_back_to_project_id() {
         let mut meta = MetaConfig::default();
-        meta.project_root = PathBuf::from("F:\\proj\\示例项目");
+        meta.project_root = Path::new("proj").join("示例项目");
         meta.project_id = Some("deadbeef12345678".to_string());
         assert_eq!(resolve_site_name(&meta), "projectdeadbeef");
     }

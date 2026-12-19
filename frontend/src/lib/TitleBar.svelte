@@ -30,9 +30,14 @@
     if (!win) return
     win.close().catch((e: any) => console.error('close err:', e))
   }
+
+  // WebKitGTK（Linux）不支持 -webkit-app-region: drag，改用 Tauri 的 data-tauri-drag-region；
+  // Windows/macOS 保持原 CSS 方式不变。deep 让标题栏空白处、标题文字等子元素都可拖动，
+  // 按钮会被 Tauri 的 clickable 判断排除，双击空白处可切换最大化。
+  const isLinux = typeof navigator !== 'undefined' && /Linux/i.test(navigator.userAgent)
 </script>
 
-<div class="titlebar">
+<div class="titlebar" data-tauri-drag-region={isLinux ? 'deep' : undefined}>
   <div class="tb-brand">
     <img class="tb-icon" src={logo} alt="Keinestamp logo" />
     <span class="tb-title">Keinestamp</span>

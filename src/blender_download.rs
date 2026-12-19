@@ -70,6 +70,12 @@ fn list_installed_versions_from(dir: &Path) -> Vec<String> {
             }
         }
     }
+    // read_dir 顺序随文件系统变化（Windows 按名、Linux 按 inode）——固定升序，UI 与测试才稳定
+    installed.sort_by(|a, b| {
+        let pa: Vec<u32> = a.split('.').filter_map(|s| s.parse().ok()).collect();
+        let pb: Vec<u32> = b.split('.').filter_map(|s| s.parse().ok()).collect();
+        pa.cmp(&pb)
+    });
     installed
 }
 
@@ -710,20 +716,17 @@ mod tests {
 
     #[test]
     fn test_parse_blender_version_from_path() {
+        let exe = if cfg!(target_os = "windows") { "blender.exe" } else { "blender" };
         assert_eq!(
-            parse_blender_version_from_path(Path::new(
-                r"C:\Users\x\AppData\Roaming\Keinestamp\blender\blender-4.2.0-windows-x64\blender.exe"
-            )),
+            parse_blender_version_from_path(&Path::new("blender").join("blender-4.2.0-x64").join(exe)),
             Some("4.2.0".to_string())
         );
         assert_eq!(
-            parse_blender_version_from_path(Path::new(
-                r"/home/x/.config/keinestamp/blender/blender-5.1.2-windows-x64/blender"
-            )),
+            parse_blender_version_from_path(&Path::new("/opt/keinestamp/blender").join("blender-5.1.2-x64").join(exe)),
             Some("5.1.2".to_string())
         );
         assert_eq!(
-            parse_blender_version_from_path(Path::new("C:\\tools\\blender.exe")),
+            parse_blender_version_from_path(&Path::new("tools").join(exe)),
             None
         );
         assert_eq!(parse_blender_version_from_path(Path::new("")), None);
@@ -734,7 +737,8 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("keinestamp_setblend_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("blender-4.2.0-windows-x64")).unwrap();
-        std::fs::write(dir.join("blender-4.2.0-windows-x64/blender.exe"), "x").unwrap();
+        let exe = if cfg!(target_os = "windows") { "blender.exe" } else { "blender" };
+        std::fs::write(dir.join("blender-4.2.0-windows-x64").join(exe), "x").unwrap();
         // 未安装版本报错
         let err = set_current_blender_version_at(&dir, "4.3.0").unwrap_err();
         assert!(err.to_string().contains("未安装"), "err: {err}");
