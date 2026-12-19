@@ -15,6 +15,7 @@
   import CloseBehaviorDialog from './lib/CloseBehaviorDialog.svelte'
   import InputDialog from './lib/InputDialog.svelte'
   import SettingsDialog from './lib/SettingsDialog.svelte'
+  import ProjectTagsDialog from './lib/ProjectTagsDialog.svelte'
   import BusyOverlay from './lib/BusyOverlay.svelte'
   import Toast from './lib/Toast.svelte'
   import type { RecentEntry, TimelineEntry, ProjectType, CommitProgress, RollbackState, RollbackChoice } from './types'
@@ -1095,6 +1096,7 @@ const rollbackModifiedFiles = $derived(rollbackState.modified_files)
               onSiteNameChange={handleSiteNameChange}
               onOpenSite={handleOpenSite}
               onOpenLocalView={handleLocalView}
+              onEditProjectTags={() => (showProjectTags = true)}
               onMilestoneChange={() => loadProject(activePath, true)}
               onPreviewChange={() => loadProject(activePath, true)}
               rollbackPoint={rollbackState.rollback_point}
@@ -1136,6 +1138,14 @@ const rollbackModifiedFiles = $derived(rollbackState.modified_files)
 
 {#if showCommit}
   <CommitDialog onConfirm={handleRecord} onCancel={() => showCommit = false} lastTag={entries[0]?.tag || ''} lastTags={entries[0]?.tags || []} lastTagCategory={entries[0]?.tag_category || ''} busy={recording} progress={commitProgressMsg} {hasPreviewMarked} {tagGroups} />
+{/if}
+
+{#if showProjectTags && activePath}
+  <ProjectTagsDialog
+    path={activePath}
+    onClose={() => (showProjectTags = false)}
+    onSaved={(groups) => (tagGroups = groups)}
+  />
 {/if}
 
 {#if conflictFiles}
@@ -1261,11 +1271,20 @@ const rollbackModifiedFiles = $derived(rollbackState.modified_files)
     path={activePath || ''}
     recentPaths={recentProjects.map((r) => r.path)}
     onOpenProject={(p) => { showSettings = false; selectRecent(p) }}
-    onTagGroupsSaved={(groups) => (tagGroups = groups)}
+    onGlobalTagsSaved={() => {
+      // 全局流程/标签改了：当前项目若没有项目级覆盖，生效配置会随全局变化
+      if (activePath) api.getTagGroups(activePath).then((groups) => { tagGroups = groups }).catch(() => {})
+    }}
     onClose={() => { showSettings = false; if (activePath) { loadProject(activePath); testConnection() } }} />
 {/if}
 
-<Toast {toasts} />
+  <Toast {toasts} />
+
+{#if themeRipple}
+  {#key themeRipple.id}
+    <div class="theme-ripple" style="--rx:{themeRipple.x}px; --ry:{themeRipple.y}px" aria-hidden="true"></div>
+  {/key}
+{/if}
 
 <style>
   .rollback-banner {

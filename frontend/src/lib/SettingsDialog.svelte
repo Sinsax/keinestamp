@@ -1,21 +1,24 @@
 <script lang="ts">
-  import { onMount, onDestroy, tick } from 'svelte'
+  import { onMount, onDestroy } from 'svelte'
   import { listen } from '@tauri-apps/api/event'
+  import { open } from '@tauri-apps/plugin-dialog'
   import * as api from '../api'
   import type { AboutInfo, UpdateInfo } from '../types'
+  import TagGroupsEditor from './TagGroupsEditor.svelte'
+  import { validateTagGroups } from './tags'
 
   let {
     path = '',
     recentPaths = [],
     onOpenProject = (_path: string) => {},
-    onTagGroupsSaved = (_groups: api.TagGroup[]) => {},
+    onGlobalTagsSaved = () => {},
     onClose,
   }: {
     path?: string
     recentPaths?: string[]
     onOpenProject?: (path: string) => void
-    /** 保存流程/标签后回传规范化结果，主界面立即刷新（记录弹窗与时间线筛选） */
-    onTagGroupsSaved?: (groups: api.TagGroup[]) => void
+    /** 保存全局流程/标签后通知主界面刷新当前项目生效配置 */
+    onGlobalTagsSaved?: () => void
     onClose: () => void
   } = $props()
 
@@ -65,18 +68,11 @@
   // 保存失败必须可见：整块 catch{} 会让"保存失败"和"保存中"长得一模一样，
   // 而且前面已成功的项已经落盘（半保存状态），用户完全无法察觉（2026-10 审查 P1）
   let saveError = $state('')
-  // 流程 / 标签（项目级 .keinestamp/tags.toml；与其他设置一起在「保存」时写入）
+  // 流程 / 标签（全局默认，本机应用配置目录的 tag-groups.toml；与其他设置一起在「保存」时写入）
   let tagGroups = $state<api.TagGroup[]>([])
-  let tagDrafts = $state<Record<string, string>>({})
   let tagLoading = $state(false)
   let tagError = $state('')
   let tagsDirty = $state(false)
-  // 标签输入框：默认折叠成「+ 添加标签」，点开后才出现输入框（减少每张卡片的常驻噪音）
-  let editingTagFor = $state<string | null>(null)
-  let tagInputEl = $state<HTMLInputElement | null>(null)
-  // 删除流程：先点一次进入确认态，4 秒内再点才真删（避免误触）
-  let confirmFlowId = $state<string | null>(null)
-  let confirmFlowTimer: ReturnType<typeof setTimeout> | undefined
   // 关于页：版本 / Lore 运行时 / 路径 / 更新检查（进入该页才读取，避免每次开设置都 spawn lore）
   let about = $state<AboutInfo | null>(null)
   let aboutLoading = $state(false)
@@ -128,7 +124,7 @@
     })()
 
     loadInstalled()
-    if (path) void loadTagGroups()
+    void loadTagGroups()
 
     const unlistenPromise = listen<BlenderProgress>('blender-download-progress', (event) => {
       dlPhase = event.payload.phase
@@ -140,7 +136,6 @@
 
   onDestroy(() => {
     if (cooldownTimer) clearTimeout(cooldownTimer)
-    if (confirmFlowTimer) clearTimeout(confirmFlowTimer)
   })
 
   function updateCooldown() {
@@ -204,12 +199,10 @@
   }
 
 async function loadTagGroups() {
-    if (!path) return
     tagLoading = true
     tagError = ''
     try {
-      tagGroups = await api.getTagGroups(path)
-      syncTagDrafts()
+      tagGroups = await api.getGlobalTagGroups()
       tagsDirty = false
     } catch (e: any) {
       tagError = t('gui.settings.err.loadTags', { error: detailOf(e) })
@@ -218,117 +211,14 @@ async function loadTagGroups() {
     }
   }
 
-  function syncTagDrafts() {
-    const next: Record<string, string> = {}
-    for (const g of tagGroups) next[g.id] = tagDrafts[g.id] ?? ''
-    tagDrafts = next
-  }
-
-  // 流程 id 写入历史记录的 tag_category；删除流程后不复用旧 id，避免旧记录被错误归属
-  function nextFlowId(): string {
-    const used = new Set(tagGroups.map((g) => g.id))
-    let id = ''
-    do {
-      id = `flow-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`
-    } while (used.has(id))
-    return id
-  }
-
-  function nextFlowLabel(): string {
-    const baseLabel = t('gui.settings.tags.newFlowLabel')
-    const used = new Set(tagGroups.map((g) => g.label.trim()))
-    if (!used.has(baseLabel)) return baseLabel
-    let n = 2
-    while (used.has(`${baseLabel} ${n}`)) n++
-    return `${baseLabel} ${n}`
-  }
-
-  /** 展开某个流程的标签输入框并聚焦 */
-  async function startAddTag(groupId: string) {
-    editingTagFor = groupId
-    await tick()
-    tagInputEl?.focus()
-  }
-
-  function cancelAddTag() {
-    editingTagFor = null
-  }
-
-  /** 删除流程需要二次确认：第一次点击进入确认态，4 秒无操作自动还原 */
-  function armRemoveFlow(id: string) {
-    if (tagGroups.length <= 1) return
-    if (confirmFlowId === id) {
-      confirmFlowId = null
-      if (confirmFlowTimer) clearTimeout(confirmFlowTimer)
-      removeFlow(id)
-      return
-    }
-    confirmFlowId = id
-    if (confirmFlowTimer) clearTimeout(confirmFlowTimer)
-    confirmFlowTimer = setTimeout(() => {
-      confirmFlowId = null
-    }, 4000)
-  }
-
-  function addFlow() {
-    const id = nextFlowId()
-    tagGroups = [...tagGroups, { id, label: nextFlowLabel(), tags: [] }]
-    tagDrafts[id] = ''
-    tagsDirty = true
-  }
-
-  function removeFlow(id: string) {
-    if (tagGroups.length <= 1) return
-    tagGroups = tagGroups.filter((g) => g.id !== id)
-    const next = { ...tagDrafts }
-    delete next[id]
-    tagDrafts = next
-    tagsDirty = true
-  }
-
-  function addTag(group: api.TagGroup) {
-    const tag = (tagDrafts[group.id] || '').trim()
-    if (!tag) return
-    if (!group.tags.includes(tag)) group.tags = [...group.tags, tag]
-    tagDrafts[group.id] = ''
-    tagsDirty = true
-  }
-
-  function removeTag(group: api.TagGroup, tag: string) {
-    group.tags = group.tags.filter((t) => t !== tag)
-    tagsDirty = true
-  }
-
   async function resetTagGroups() {
     try {
       const defaults = await api.getDefaultTagGroups()
       tagGroups = defaults.map((g) => ({ ...g, tags: [...g.tags] }))
-      syncTagDrafts()
       tagsDirty = true
     } catch (e: any) {
       tagError = t('gui.settings.err.resetTags', { error: detailOf(e) })
     }
-  }
-
-  /** 校验并返回可写入的配置；错误信息直接给保存失败提示用 */
-  function collectTagGroups(): api.TagGroup[] {
-    const cleaned = tagGroups.map((g) => ({
-      id: g.id.trim(),
-      label: g.label.trim(),
-      tags: g.tags.map((t) => t.trim()).filter(Boolean),
-    }))
-    if (cleaned.length === 0) throw new Error(t('gui.settings.err.keepOneFlow'))
-    const seenIds = new Set<string>()
-    const seenLabels = new Set<string>()
-    for (const g of cleaned) {
-      if (!g.id) throw new Error(t('gui.settings.err.flowIdEmpty'))
-      if (!g.label) throw new Error(t('gui.settings.err.flowLabelEmpty'))
-      if (seenIds.has(g.id)) throw new Error(t('gui.settings.err.flowIdDup', { id: g.id }))
-      if (seenLabels.has(g.label)) throw new Error(t('gui.settings.err.flowLabelDup', { label: g.label }))
-      seenIds.add(g.id)
-      seenLabels.add(g.label)
-    }
-    return cleaned
   }
 
   function isInstalled(v: string): boolean {
@@ -513,14 +403,13 @@ async function loadTagGroups() {
       await api.setCloseAction(closeAction === 'tray')
       step = t('gui.settings.steps.serverToggles')
       await api.setServerToggles(deployEnabled, loreEnabled)
-      // 项目级流程/标签放在最后：即使写失败，全局设置也已保存（错误提示会注明）
-      if (path && tagsDirty) {
+      // 全局流程/标签放在最后：即使写失败，全局设置也已保存（错误提示会注明）
+      if (tagsDirty) {
         step = t('gui.settings.steps.tags')
-        const saved = await api.saveTagGroups(path, collectTagGroups())
+        const saved = await api.saveGlobalTagGroups(validateTagGroups(tagGroups))
         tagGroups = saved
-        syncTagDrafts()
         tagsDirty = false
-        onTagGroupsSaved(saved)
+        onGlobalTagsSaved()
       }
       savedFeedback = true
       switchNotice = switched ? t('gui.settings.steps.switchedNotice', { version: selectedVersion }) : ''
@@ -620,9 +509,7 @@ async function loadTagGroups() {
 
     {#if activeTab === 'tags'}
     <div class="section">
-      {#if !path}
-        <div class="tag-empty">{t('gui.settings.tags.noProject')}</div>
-      {:else if tagLoading}
+      {#if tagLoading}
         <div class="tag-empty">{t('gui.settings.tags.loading')}</div>
       {:else if tagError}
         <div class="tag-empty error">{tagError}</div>
@@ -647,66 +534,13 @@ async function loadTagGroups() {
           {/if}
         </div>
         <span class="hint">{t('gui.settings.tags.hint')}</span>
-        {#each tagGroups as group, i (group.id)}
-          <div class="flow-card">
-            <div class="flow-head">
-              <span class="flow-index" aria-hidden="true">{i + 1}</span>
-              <input
-                class="flow-label"
-                type="text"
-                bind:value={group.label}
-                oninput={() => (tagsDirty = true)}
-                placeholder={t('gui.settings.tags.flowNamePlaceholder')}
-                aria-label={t('gui.settings.tags.flowNameAria')}
-                title={t('gui.settings.tags.flowNameTip')}
-              />
-              <span class="flow-count">{t('gui.settings.tags.tagCount', { n: group.tags.length })}</span>
-              <button
-                class="mini-btn del"
-                class:armed={confirmFlowId === group.id}
-                onclick={() => armRemoveFlow(group.id)}
-                disabled={tagGroups.length <= 1}
-                title={tagGroups.length <= 1 ? t('gui.settings.err.keepOneFlow') : t('gui.settings.tags.deleteFlowTipReasons')}
-              >
-                {confirmFlowId === group.id ? t('gui.settings.tags.deleteFlowArmed') : t('gui.settings.tags.deleteFlow')}
-              </button>
-            </div>
-            <div class="flow-tags">
-              {#each group.tags as tag (tag)}
-                <span class="flow-tag" title={t('gui.settings.tags.tagChipTip')}>
-                  {tag}
-                  <button class="tag-x" onclick={() => removeTag(group, tag)} title={t('gui.settings.tags.removeTag')} aria-label={t('gui.settings.tags.removeTag')}>×</button>
-                </span>
-              {/each}
-              {#if group.tags.length === 0}
-                <span class="flow-tag-empty">{t('gui.settings.tags.emptyTags')}</span>
-              {/if}
-            </div>
-            {#if editingTagFor === group.id}
-              <div class="flow-add">
-                <input
-                  type="text"
-                  bind:this={tagInputEl}
-                  bind:value={tagDrafts[group.id]}
-                  placeholder={t('gui.settings.tags.tagPlaceholder')}
-                  aria-label={t('gui.settings.tags.newTagAria')}
-                  onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addTag(group) } else if (e.key === 'Escape') { e.preventDefault(); cancelAddTag() } }}
-                  onblur={() => { if (!(tagDrafts[group.id] || '').trim()) editingTagFor = null }}
-                />
-                <button class="mini-btn" onclick={() => addTag(group)} disabled={!(tagDrafts[group.id] || '').trim()}>{t('common.add')}</button>
-                <button class="mini-btn ghost" onclick={cancelAddTag}>{t('common.cancel')}</button>
-              </div>
-            {:else}
-              <button class="flow-add-btn" onclick={() => startAddTag(group.id)} title={t('gui.settings.tags.addTagTip')}>
-                + {t('gui.settings.tags.addTag')}
-              </button>
-            {/if}
-          </div>
-        {/each}
-        <div class="flow-actions">
-          <button class="mini-btn" onclick={addFlow} title={t('gui.settings.tags.addFlowTip')}>+ {t('gui.settings.tags.addFlow')}</button>
-          <button class="mini-btn ghost" onclick={() => void resetTagGroups()} title={t('gui.settings.tags.resetTip2')}>{t('gui.settings.tags.reset')}</button>
-        </div>
+        <TagGroupsEditor
+          bind:groups={tagGroups}
+          bind:dirty={tagsDirty}
+          onReset={() => void resetTagGroups()}
+          resetLabel={t('gui.settings.tags.reset')}
+          resetTitle={t('gui.settings.tags.resetTip2')}
+        />
       {/if}
     </div>
     {/if}
@@ -1155,15 +989,6 @@ async function loadTagGroups() {
   /* 流程 / 标签设置 */
   .tag-empty { font-size: 11.5px; color: var(--text-dim); padding: 4px 0; }
   .tag-empty.error { color: var(--error); }
-  .flow-card {
-    margin-top: 10px;
-    padding: 8px 10px;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    background: var(--surface2);
-  }
-  .flow-head { display: flex; align-items: center; gap: 8px; }
-  .flow-label { flex: 1; min-width: 0; font-size: 12px; padding: 3px 8px; }
   .mini-btn {
     font-size: 11px;
     padding: 3px 10px;
@@ -1176,58 +1001,12 @@ async function loadTagGroups() {
   }
   .mini-btn:hover:not(:disabled) { background: var(--surface3); }
   .mini-btn:disabled { opacity: 0.4; cursor: default; }
-  .mini-btn.del { color: var(--error); border-color: color-mix(in srgb, var(--error) 35%, transparent); }
-  .flow-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin-top: 7px; }
-  .flow-tag {
-    display: inline-flex;
-    align-items: center;
-    gap: 3px;
-    font-size: 11px;
-    padding: 1px 4px 1px 8px;
-    border-radius: 999px;
-    background: color-mix(in srgb, var(--accent) 12%, transparent);
-    color: var(--text);
-  }
-  .tag-x {
-    border: none;
-    background: transparent;
-    color: var(--text-dim);
-    cursor: pointer;
-    font-size: 12px;
-    line-height: 1;
-    padding: 0 3px;
-    border-radius: 50%;
-  }
-  .tag-x:hover { color: var(--error); background: transparent; }
-  .flow-tag-empty { font-size: 10.5px; color: var(--text-dim); }
-  .flow-add { display: flex; gap: 6px; margin-top: 7px; }
-  .flow-add input { flex: 1; min-width: 0; font-size: 11.5px; padding: 2px 8px; }
   .flow-actions { display: flex; align-items: center; gap: 6px; margin-top: 10px; }
   .flow-dirty { font-size: 10.5px; color: var(--accent); margin-left: auto; }
   /* 流程 / 标签：标题行（标题 + 说明气泡 + 未保存标记） */
   .tags-head { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
   .tags-head .section-title { margin: 0; }
   .tags-head .tip-bubble { left: auto; right: -8px; }
-  .flow-index {
-    font-size: 10px; color: var(--text-dim); min-width: 12px; text-align: right;
-    font-variant-numeric: tabular-nums; flex-shrink: 0;
-  }
-  .flow-count { font-size: 10px; color: var(--text-dim); white-space: nowrap; flex-shrink: 0; }
-  /* 折叠态：虚线胶囊按钮，比常驻输入框安静 */
-  .flow-add-btn {
-    margin-top: 8px; font-size: 11px; padding: 2px 10px;
-    border: 1px dashed var(--border-strong); border-radius: 999px;
-    background: transparent; color: var(--text-dim); cursor: pointer;
-    transition: color 0.12s var(--ease), border-color 0.12s var(--ease);
-  }
-  .flow-add-btn:hover { color: var(--accent); border-color: var(--accent); }
-  .mini-btn.ghost { background: transparent; border-color: transparent; color: var(--text-dim); }
-  .mini-btn.ghost:hover:not(:disabled) { background: var(--surface3); color: var(--text); }
-  .mini-btn.del.armed {
-    background: color-mix(in srgb, var(--error) 18%, transparent);
-    border-color: var(--error); color: var(--error); font-weight: 600;
-  }
-  /* 卡片稍提亮，和面板底色区分开 */
   /* 关于页 */
   .sd-dot {
     display: inline-block;

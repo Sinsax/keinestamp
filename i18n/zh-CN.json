@@ -86,9 +86,9 @@
         "helpTitle": "流程与标签",
         "helpWhat": "流程 = 记录的分类（如建模 / 绘画）；每个流程维护自己的一组常用标签。",
         "helpRecord": "记录进度时在弹窗里选流程与标签；标签也可以当场手输，不必先在这里建。",
-        "helpScope": "配置写进当前项目的 .keinestamp/tags.toml，只对本项目生效，不入库。",
+        "helpScope": "全局配置保存在本机应用配置目录，对所有项目生效；项目级修改保存在该项目的 .keinestamp/tags.toml，不入库。",
         "helpSave": "改完要点下方「保存」才写入；「恢复默认」只剩一个 Blender 流程。",
-        "flowNameTip": "流程名会出现在记录弹窗与时间线筛选里",
+        "flowNameTip": "流程名会出现在记录弹窗与时间线记录里",
         "flowNameAria": "流程名称",
         "tagCount": "{n} 个标签",
         "addTag": "添加标签",
@@ -457,17 +457,27 @@
       "deleteAriaTitle": "删除远端仓库",
       "deleteConfirm": "输入 DELETE 确认删除「{name}」（备份数据将丢失，不可恢复）"
     },
+    "projecttags": {
+      "title": "本项目的流程与标签",
+      "hint": "仅影响当前项目（写入 .keinestamp/tags.toml）；未自定义时跟随全局默认。手输的自定义标签会自动加进对应流程。",
+      "followGlobal": "跟随全局设置",
+      "followGlobalTitle": "删除本项目独立的流程与标签配置，之后跟随全局默认",
+      "followed": "已恢复为跟随全局设置",
+      "loadFailed": "读取本项目的流程与标签失败：{error}",
+      "saveFailed": "保存流程与标签失败：{error}"
+    },
     "entrylist": {
       "other": "其他",
       "title": "时间线",
       "searchPlaceholder": "搜索记录 / 流程 / 标签 / 文件...",
       "filterTitle": "按流程筛选",
       "allWorkflows": "全部流程",
+      "editProjectTags": "编辑本项目的流程与标签",
       "openLocalTitle": "在浏览器中打开本地时间线页面",
       "empty": "暂无记录",
       "noMatch": "没有匹配的记录",
       "emptyHint": "使用记录按钮记录进度",
-      "noMatchHint": "尝试调整搜索或筛选条件",
+      "noMatchHint": "尝试调整搜索条件",
       "superseded": "被顶替记录（{n}）",
       "milestoneOn": "标记为里程碑",
       "milestoneOff": "取消里程碑",
@@ -764,10 +774,13 @@
       "writeFailed": "写入文件失败: {error}",
       "progressPercent": "正在下载... {pct}%",
       "progressMb": "正在下载... {mb} MB",
-      "syncFailed": "刷新文件失败: {error}"
+      "syncFailed": "刷新文件失败: {error}",
+      "invalidPath": "无效的 Blender 路径：{path}",
+      "notBlender": "所选文件不是可用的 Blender 可执行文件：{path}（{error}）"
     },
     "tags": {
-      "fileHeader": "# Keinestamp 流程与标签（项目级配置，不入库；删除本文件即恢复默认 Blender 流程）"
+      "fileHeader": "# Keinestamp 流程与标签（项目级配置，不入库；删除本文件即恢复跟随全局设置）",
+      "globalFileHeader": "# Keinestamp 全局流程与标签（所有项目的默认配置；可在 设置 → 标签 里修改）"
     },
     "lore": {
       "notFound": "未找到 lore（{bin}）：{error}（请重新构建，build.rs 自动捆绑 v{version}）",

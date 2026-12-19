@@ -4,7 +4,7 @@
   import { setEntryMilestone, setEntryPreview, setEntryPreviewFile, updateConfig, compareEntries, type FileDiff, type TagGroup } from '../api'
   import { previewTypeOf } from './preview'
   import { t } from './i18n/index.svelte'
-  import { resolveTagCategory, tagCategoryLabel, tagColor } from './tags'
+  import { tagCategoryLabel, tagColor } from './tags'
 
   let {
     entries,
@@ -18,6 +18,7 @@
     onSiteNameChange = async (_val: string) => false,
     onOpenSite = () => {},
     onOpenLocalView = () => {},
+    onEditProjectTags = () => {},
     onMilestoneChange = async () => {},
     onPreviewChange = async () => {},
     rollbackPoint = null,
@@ -37,6 +38,8 @@
     onSiteNameChange?: (val: string) => Promise<boolean>
     onOpenSite?: () => void
     onOpenLocalView?: () => void
+    /** 打开“本项目流程与标签”编辑弹窗 */
+    onEditProjectTags?: () => void
     onMilestoneChange?: () => Promise<void>
     onPreviewChange?: () => Promise<void>
     rollbackPoint?: string | null
@@ -248,11 +251,8 @@
 
   let expandedSections = $state<Record<string, Record<string, boolean>>>({})
   let searchText = $state('')
-  let filterCategory = $state('')
 
   function hasSection(entryId: string, section: string): boolean {
-    const e = entries.find(x => x.id === entryId)
-    if (section === 'model' && e && e.files.some(f => f.endsWith('.blend'))) return expandedSections[entryId]?.[section] ?? true
     return expandedSections[entryId]?.[section] ?? false
   }
 
@@ -288,44 +288,25 @@
     return tagCategoryLabel(category, tagGroups)
   }
 
-  // 筛选下拉：当前配置的流程 + 记录里出现但已无配置的历史分类（保证旧记录仍可筛选）
-  const categoryOptions = $derived.by(() => {
-    const options = tagGroups.map((g) => ({ id: g.id, label: g.label }))
-    for (const entry of entries) {
-      const raw = entry.tag_category
-      if (!raw) continue
-      const resolved = resolveTagCategory(raw)
-      if (!options.some((o) => o.id === resolved)) {
-        options.push({ id: resolved, label: categoryLabel(raw) })
-      }
-    }
-    return options
-  })
-
-  // 设置里改过流程后，若当前筛选值已不存在则回到「全部流程」
-  $effect(() => {
-    if (filterCategory && !categoryOptions.some((o) => o.id === filterCategory)) filterCategory = ''
-  })
-
-  function matchesCategory(entryCategory: string | null | undefined, filter: string): boolean {
-    if (!entryCategory) return false
-    if (entryCategory === filter) return true
-    return resolveTagCategory(entryCategory) === resolveTagCategory(filter)
-  }
-
-  let filteredEntries = $derived(
-    entries.filter((e) => {
-      const q = searchText.trim().toLowerCase()
-      if (q) {
-        const hay = [e.message, e.tag || '', ...(e.tags || []), e.tag_category || '', categoryLabel(e.tag_category), ...e.files]
+  // 预建搜索索引：避免每次输入/筛选都重复拼接每条记录的文件列表（大记录的 files 列表很长）
+  const searchIndex = $derived.by(() => {
+    const map = new Map<string, string>()
+    for (const e of entries) {
+      map.set(
+        e.id,
+        [e.message, e.tag || '', ...(e.tags || []), e.tag_category || '', categoryLabel(e.tag_category), ...e.files]
           .join(' ')
-          .toLowerCase()
-        if (!hay.includes(q)) return false
-      }
-      if (filterCategory && !matchesCategory(e.tag_category, filterCategory)) return false
-      return true
-    }),
-  )
+          .toLowerCase(),
+      )
+    }
+    return map
+  })
+
+  let filteredEntries = $derived.by(() => {
+    const q = searchText.trim().toLowerCase()
+    if (!q) return entries
+    return entries.filter((e) => (searchIndex.get(e.id) ?? '').includes(q))
+  })
 
   let grouped = $derived.by(() => {
     const result: GroupedEntry[] = []
@@ -383,12 +364,9 @@
   <div class="entries-toolbar">
     <span class="tl-title">{t('gui.entrylist.title')}</span>
     <input type="search" placeholder={t('gui.entrylist.searchPlaceholder')} bind:value={searchText} />
-    <select bind:value={filterCategory} title={t('gui.entrylist.filterTitle')}>
-      <option value="">{t('gui.entrylist.allWorkflows')}</option>
-      {#each categoryOptions as g (g.id)}
-        <option value={g.id}>{g.label}</option>
-      {/each}
-    </select>
+    <button class="tl-local-btn" onclick={onEditProjectTags} title={t('gui.entrylist.editProjectTags')} aria-label={t('gui.entrylist.editProjectTags')}>
+      <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 3h4.2l6.3 6.3-4.2 4.2L2.5 7.2V3z"/><circle cx="5.3" cy="5.8" r="0.9" fill="currentColor" stroke="none"/></svg>
+    </button>
     <button class="tl-local-btn" onclick={onOpenLocalView} title={t('gui.entrylist.openLocalTitle')}>
       <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="8" cy="8" r="6"/><path d="M2 8h12M8 2c1.8 1.8 2.7 3.8 2.7 6S9.8 12.2 8 14M8 2c-1.8 1.8-2.7 3.8-2.7 6s.9 4.2 2.7 6"/></svg>
     </button>
@@ -738,8 +716,7 @@
     border-color: var(--accent);
     color: var(--accent);
   }
-  .entries-toolbar input,
-  .entries-toolbar select {
+  .entries-toolbar input {
     padding: 3px 8px;
     font-size: 11.5px;
     border-radius: var(--radius-sm);
@@ -747,12 +724,6 @@
   .entries-toolbar input {
     flex: 1 1 auto;
     min-width: 0;
-    width: auto;
-  }
-  .entries-toolbar select {
-    flex: 0 1 auto;
-    min-width: 0;
-    max-width: 40%;
     width: auto;
   }
   .compare-overlay {

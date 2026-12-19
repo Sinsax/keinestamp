@@ -92,6 +92,21 @@ export async function saveTagGroups(path: string, groups: TagGroup[]): Promise<T
   return invoke<TagGroup[]>('save_tag_groups', { path, groups })
 }
 
+/** 读取全局默认流程与标签（设置 → 标签 编辑的那份，本机所有项目共享） */
+export async function getGlobalTagGroups(): Promise<TagGroup[]> {
+  return invoke<TagGroup[]>('get_global_tag_groups')
+}
+
+/** 保存全局默认流程与标签（本机应用配置目录的 tag-groups.toml） */
+export async function saveGlobalTagGroups(groups: TagGroup[]): Promise<TagGroup[]> {
+  return invoke<TagGroup[]>('save_global_tag_groups', { groups })
+}
+
+/** 删除当前项目的流程与标签覆盖，恢复跟随全局默认；返回恢复后的生效配置 */
+export async function resetProjectTagGroups(path: string): Promise<TagGroup[]> {
+  return invoke<TagGroup[]>('reset_project_tag_groups', { path })
+}
+
 /** 内置默认配置（单个 Blender 流程），用于设置页「恢复默认」 */
 export async function getDefaultTagGroups(): Promise<TagGroup[]> {
   return invoke<TagGroup[]>('get_default_tag_groups')

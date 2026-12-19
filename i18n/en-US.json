@@ -86,9 +86,9 @@
         "helpTitle": "Workflows and tags",
         "helpWhat": "A workflow is a category for records (e.g. Modeling / Painting); each keeps its own set of tags.",
         "helpRecord": "Pick the workflow and tags in the Record dialog. You can also type a custom tag on the spot — no need to create it here first.",
-        "helpScope": "Saved to this project's .keinestamp/tags.toml; applies to this project only and is never committed.",
+        "helpScope": "Saved in the local app config and applies to all projects; per-project overrides are stored in that project's .keinestamp/tags.toml and never committed.",
         "helpSave": "Changes are written only when you click Save below. Reset to default keeps a single Blender workflow.",
-        "flowNameTip": "The workflow name appears in the Record dialog and the timeline filter",
+        "flowNameTip": "The workflow name appears in the Record dialog and on timeline records",
         "flowNameAria": "Workflow name",
         "tagCount": "{n} tags",
         "addTag": "Add tag",
@@ -457,17 +457,27 @@
       "deleteAriaTitle": "Delete remote repository",
       "deleteConfirm": "Type DELETE to confirm deleting \"{name}\" (backup data will be lost and cannot be recovered)"
     },
+    "projecttags": {
+      "title": "Project workflows and tags",
+      "hint": "Applies to this project only (.keinestamp/tags.toml); follows the global defaults until customized. Custom tags typed when recording are added to their workflow automatically.",
+      "followGlobal": "Follow global settings",
+      "followGlobalTitle": "Remove this project's own workflow/tag config and follow the global defaults",
+      "followed": "Now following the global settings",
+      "loadFailed": "Failed to load this project's workflows and tags: {error}",
+      "saveFailed": "Failed to save workflows and tags: {error}"
+    },
     "entrylist": {
       "other": "Other",
       "title": "Timeline",
       "searchPlaceholder": "Search records / workflows / tags / files…",
       "filterTitle": "Filter by workflow",
       "allWorkflows": "All workflows",
+      "editProjectTags": "Edit this project's workflows and tags",
       "openLocalTitle": "Open the local timeline page in a browser",
       "empty": "No records yet",
       "noMatch": "No matching records",
       "emptyHint": "Use the Record button to capture progress",
-      "noMatchHint": "Try adjusting the search or filters",
+      "noMatchHint": "Try adjusting the search",
       "superseded": "Superseded records ({n})",
       "milestoneOn": "Mark as milestone",
       "milestoneOff": "Unmark milestone",
@@ -764,10 +774,13 @@
       "writeFailed": "Writing the file failed: {error}",
       "progressPercent": "Downloading… {pct}%",
       "progressMb": "Downloading… {mb} MB",
-      "syncFailed": "Flushing the file failed: {error}"
+      "syncFailed": "Flushing the file failed: {error}",
+      "invalidPath": "Invalid Blender path: {path}",
+      "notBlender": "The selected file is not a usable Blender executable: {path} ({error})"
     },
     "tags": {
-      "fileHeader": "# Keinestamp workflows and tags (per-project config, not committed; delete this file to restore the default Blender workflow)"
+      "fileHeader": "# Keinestamp workflows and tags (per-project override, not committed; delete this file to follow the global settings)",
+      "globalFileHeader": "# Keinestamp global workflows and tags (defaults for all projects; edit in Settings → Tags)"
     },
     "lore": {
       "notFound": "lore not found ({bin}): {error} (rebuild required; build.rs bundles v{version} automatically)",

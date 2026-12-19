@@ -1,4 +1,5 @@
 import type { TagGroup } from '../api'
+import { t } from './i18n/index.svelte'
 
 /** 旧版内置分类名称：仅用于展示「已经没有对应流程配置」的历史记录 */
 const LEGACY_CATEGORY_LABELS: Record<string, string> = {
@@ -55,4 +56,25 @@ export function tagColor(tag: string): string {
   let hash = 0
   for (let i = 0; i < tag.length; i++) hash = ((hash << 5) - hash) + tag.charCodeAt(i)
   return FALLBACK_COLORS[Math.abs(hash) % FALLBACK_COLORS.length]
+}
+
+/** 校验并返回可保存的流程配置（trim + 去空标签）；校验失败抛带本地化文案的 Error */
+export function validateTagGroups(groups: TagGroup[]): TagGroup[] {
+  const cleaned = groups.map((g) => ({
+    id: g.id.trim(),
+    label: g.label.trim(),
+    tags: g.tags.map((tag) => tag.trim()).filter(Boolean),
+  }))
+  if (cleaned.length === 0) throw new Error(t('gui.settings.err.keepOneFlow'))
+  const seenIds = new Set<string>()
+  const seenLabels = new Set<string>()
+  for (const g of cleaned) {
+    if (!g.id) throw new Error(t('gui.settings.err.flowIdEmpty'))
+    if (!g.label) throw new Error(t('gui.settings.err.flowLabelEmpty'))
+    if (seenIds.has(g.id)) throw new Error(t('gui.settings.err.flowIdDup', { id: g.id }))
+    if (seenLabels.has(g.label)) throw new Error(t('gui.settings.err.flowLabelDup', { label: g.label }))
+    seenIds.add(g.id)
+    seenLabels.add(g.label)
+  }
+  return cleaned
 }

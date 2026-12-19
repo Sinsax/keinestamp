@@ -163,6 +163,17 @@ pub fn record_with_category(
         }
         lore_backend::commit_files(project_root, message, &meta, &paths)?
     };
+    // 本次记录用到的自定义标签：记录成功后补进所选流程的项目级配置（不碰默认预设）。
+    // 失败只警告——提交已落库，不能因为标签配置写失败把记录报成失败。
+    let used_tags: Vec<String> = tags
+        .map(|list| list.to_vec())
+        .or_else(|| tag.map(|t| vec![t.to_string()]))
+        .unwrap_or_default();
+    if !used_tags.is_empty() {
+        if let Err(e) = crate::tag_groups::ensure_tags_in_group(project_root, tag_category, &used_tags) {
+            eprintln!("[record] 同步项目流程标签失败（降级为警告）: {e}");
+        }
+    }
     // 提交已经落库：重建时间线失败不能把整个记录报成失败——否则用户重试会
     // 产生一条空记录/重复记录（审查 P1-4）。下次记录或打开项目时会再次重建。
     if let Err(e) = crate::timeline::rebuild_cache(project_root) {
@@ -1446,6 +1457,39 @@ mod tests {
         let timeline =
             crate::timeline::read_timeline(&crate::timeline::timeline_cache_path(&root)).unwrap();
         assert_eq!(timeline.entries[0].tag.as_deref(), Some("建模"));
+    }
+
+    #[test]
+    fn test_record_custom_tag_added_to_project_flow() {
+        let root = tmp_root("rectagflow");
+        create_repo(&root).unwrap();
+        std::fs::write(root.join("a.txt"), "x").unwrap();
+        // 固定项目级配置，避免测试依赖本机全局默认配置
+        crate::tag_groups::save_tag_groups(&root, &crate::tag_groups::default_tag_groups()).unwrap();
+        let custom = vec!["手绘".to_string()];
+        let hidden = vec![".keinestamp/".to_string()];
+        record_with_category(
+            &root,
+            "msg",
+            Some("手绘"),
+            Some("blender"),
+            Some(&custom),
+            None,
+            &hidden,
+        )
+        .unwrap();
+        // 自定义标签进入当前项目对应流程
+        let groups = crate::tag_groups::load_tag_groups(&root).unwrap();
+        assert!(
+            groups[0].tags.iter().any(|t| t == "手绘"),
+            "自定义标签应补进项目级流程标签: {:?}",
+            groups[0].tags
+        );
+        // 默认预设不变
+        assert!(crate::tag_groups::default_tag_groups()[0]
+            .tags
+            .iter()
+            .all(|t| t != "手绘"));
     }
 
     #[test]

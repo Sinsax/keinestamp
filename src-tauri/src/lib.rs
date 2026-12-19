@@ -986,9 +986,11 @@ fn get_timeline(path: String) -> Result<keinestamp::timeline::Timeline, String> 
 fn get_tag_groups(path: String) -> Result<Vec<keinestamp::tag_groups::TagGroup>, String> {
     let p = PathBuf::from(&path);
     let meta = read_meta(&p)?;
-    map_err(keinestamp::tag_groups::load_tag_groups(&meta.project_root))
+    // 实际生效配置：项目级覆盖存在 → 项目配置；否则 → 全局默认（设置 → 标签 的那份）
+    map_err(keinestamp::tag_groups::load_effective_tag_groups(&meta.project_root))
 }
 
+/// 保存当前项目的流程与标签覆盖（`.keinestamp/tags.toml`，仅本项目生效）。
 #[tauri::command]
 fn save_tag_groups(
     path: String,
@@ -1005,6 +1007,30 @@ fn save_tag_groups(
 #[tauri::command]
 fn get_default_tag_groups() -> Vec<keinestamp::tag_groups::TagGroup> {
     keinestamp::tag_groups::default_tag_groups()
+}
+
+/// 读取全局默认流程与标签（设置 → 标签 显示/编辑的是这份，本机所有项目共享）。
+#[tauri::command]
+fn get_global_tag_groups() -> Vec<keinestamp::tag_groups::TagGroup> {
+    keinestamp::tag_groups::load_global_tag_groups()
+}
+
+#[tauri::command]
+fn save_global_tag_groups(
+    groups: Vec<keinestamp::tag_groups::TagGroup>,
+) -> Result<Vec<keinestamp::tag_groups::TagGroup>, String> {
+    map_err(keinestamp::tag_groups::save_global_tag_groups(&groups))
+}
+
+/// 删除当前项目的流程与标签覆盖，恢复跟随全局默认；返回恢复后的生效配置。
+#[tauri::command]
+fn reset_project_tag_groups(
+    path: String,
+) -> Result<Vec<keinestamp::tag_groups::TagGroup>, String> {
+    let p = PathBuf::from(&path);
+    let meta = read_meta(&p)?;
+    map_err(keinestamp::tag_groups::clear_project_tag_groups(&meta.project_root))?;
+    map_err(keinestamp::tag_groups::load_effective_tag_groups(&meta.project_root))
 }
 
 #[tauri::command]
@@ -1881,6 +1907,9 @@ pub fn run() {
             get_tag_groups,
             save_tag_groups,
             get_default_tag_groups,
+            get_global_tag_groups,
+            save_global_tag_groups,
+            reset_project_tag_groups,
             compare_entries,
             get_recent,
             add_recent,
