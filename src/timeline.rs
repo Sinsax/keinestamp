@@ -1078,7 +1078,7 @@ mod tests {
         }
         crate::lore_backend::run_lore(&root, &["status", "--scan"]).unwrap();
         std::fs::remove_dir_all(root.join("refer/demo_v0.9")).unwrap();
-        // app 在删除后还会再 scan 一次；这会让 revision diff 输出 历史幽灵 A 行
+        // app 在删除后还会再 scan 一次；这会让 revision diff 输出历史幽灵 A 行
         crate::lore_backend::run_lore(&root, &["status", "--scan"]).unwrap();
         let selected = vec![
             "refer/MAYO/m.txt".to_string(),

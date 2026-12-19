@@ -222,7 +222,7 @@ fn run_lore_at(cwd: Option<&Path>, args: &[&str], offline: bool) -> Result<Strin
         args_owned.push("--offline");
     }
     // 阻止自动增量 GC：在线仓库（push 过，远端有副本）的 GC 会清理本地历史块，
-    // 导致回退/读取旧 revision 报 Address not found（demo_project 事故根因）；只读命令无副作用
+    // 导致回退/读取旧 revision 报 Address not found（历史事故根因）；只读命令无副作用
     args_owned.push("--no-gc");
     cmd.args(&args_owned)
         .stdin(std::process::Stdio::null())
@@ -494,18 +494,6 @@ fn staged_unexpected(
     always_allowed: &[&str],
 ) -> Result<Vec<String>> {
     let staged = staged_paths(project_root)?;
-    eprintln!(
-        "[debug] staged_unexpected: staged={} paths, expected_files={}",
-        staged.len(),
-        expected_files.len()
-    );
-    if staged.iter().any(|p| p.contains("demo")) || expected_files.iter().any(|p| p.contains("demo"))
-    {
-        eprintln!(
-            "[debug] staged_unexpected DEMO HIT: staged={:?} expected={:?}",
-            staged, expected_files
-        );
-    }
     Ok(staged
         .into_iter()
         .filter(|p| {
@@ -607,21 +595,9 @@ pub fn commit_files(
             .filter(|p| !p.ends_with('/') && !project_root.join(p).is_dir())
             .map(String::as_str)
             .collect();
-        eprintln!(
-            "[debug] commit_files: input={} paths, after dir filter={} file_paths",
-            paths.len(),
-            file_paths.len()
-        );
         // 清理“幽灵删除”残留：未跟踪目录被 scan 后从磁盘删除，再 scan 会产生 D 残留；
         // 不随本次提交 stage 为 D，lore commit 会把这些已删除文件写进新树（历史事故根因）。
         let ghost_deletes = ghost_deletion_paths(project_root)?;
-        if !ghost_deletes.is_empty() {
-            eprintln!(
-                "[debug] commit_files: staging {} ghost deletions: {:?}",
-                ghost_deletes.len(),
-                ghost_deletes
-            );
-        }
         if !file_paths.is_empty() || !ghost_deletes.is_empty() {
             let mut stage_paths: Vec<String> =
                 file_paths.iter().map(|s| s.to_string()).collect();
@@ -688,12 +664,7 @@ fn commit_staged(project_root: &Path, message: &str, metadata: &[(&str, &str)]) 
     // 提交身份：程序级全局（AppConfig，默认 keinestamp@local）——commit 带 --identity 参数，
     // 不依赖服务器解析身份（在线仓库 + 服务器离线也能记录）
     let identity = crate::app_config::get_lore_identity();
-    eprintln!(
-        "[debug] commit_staged: identity={} message={:?}",
-        identity, message
-    );
     let out = run_lore(project_root, &["--identity", &identity, "commit", message])?;
-    eprintln!("[debug] commit_staged output:\n{}", out);
     parse_commit_signature(&out).context(crate::i18n::t("err.lore.commitParseFailed"))
 }
 
@@ -1783,9 +1754,6 @@ M a.txt (M)
         let root = tmp_root("hasremote");
         create_repo(&root).unwrap();
         // 离线创建：remote_url 为空 → false
-        let cfg_dbg = std::fs::read_to_string(root.join(".lore").join("config.toml")).unwrap();
-        eprintln!("CONFIG: {:?}", cfg_dbg);
-        eprintln!("HAS_REMOTE: {}", has_remote_url(&root));
         assert!(!has_remote_url(&root));
         // 改 config.toml remote_url → true
         let cfg_path = root.join(".lore").join("config.toml");

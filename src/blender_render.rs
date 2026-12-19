@@ -257,7 +257,7 @@ pub fn export_to_glb(
 /// 从 Blender stderr 里挑出最有诊断价值的一行，供 `preview_errors` 展示。
 ///
 /// GUI 是 `windows_subsystem = "windows"`，没有控制台，`eprintln!` 里的真实错误
-/// 用户永远看不到；只显示「未能生成预览」时无从排查（2026-11 示例项目项目事故）。
+/// 用户永远看不到；只显示「未能生成预览」时无从排查（2026-11 某项目事故）。
 /// 策略：优先最后一条 Python 异常行（`XxxError: ...`），否则取最后一个非空行；
 /// 截断到 [`BLENDER_ERROR_MAX_CHARS`]，避免把整段 traceback 写进 timeline.json。
 fn summarize_blender_error(stderr: &str) -> String {

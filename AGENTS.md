@@ -15,6 +15,24 @@ cd frontend; npm run check          # svelte-check + tsc (no other lint/format)
 
 **Lore 依赖**：**构建时自动捆绑**（build.rs 按平台下载 v0.8.6 的 `lore`+`loreserver` 到 `src-tauri/resources/lore-bin/`，sha256 校验，缺失/失败 → 构建失败；**自动拷贝到构建产物目录 `target/<profile>/lore-bin`（exe 同目录）**；Tauri resources 打包、CLI 分发 = exe + 同目录 lore-bin 两件套）。**国内网络/离线构建**（build.rs 支持，按优先级）：① `KEINESTAMP_LORE_ARCHIVE_DIR` = 本地目录放两份官方资产压缩包（离线构建，仍 sha256 校验）；② `KEINESTAMP_LORE_RELEASE_BASE` = 自定义镜像 base（布局同 GitHub Releases）；③ 默认官方 GitHub → 公共加速代理（gh-proxy.com 等）回退，每源重试 3 次；④ 从其他机器拷贝整份 `lore-bin` 到 `src-tauri/resources/lore-bin/` 直接跳过下载。运行时查找：`KEINESTAMP_LORE_BIN` env → exe 同目录 `lore-bin/` → Tauri resource_dir 注入 → 平台默认（Windows `%LOCALAPPDATA%\lore\bin\lore.exe` / Linux `lore` PATH）。**启动检测**（`check_lore_env`：`--version` 精确 == 0.8.6）：CLI 命令前、serve 启动（拒绝启动）、GUI 启动（弹窗 + ActionBar 操作禁用）。Lore 为 MIT 许可（© Epic Games, Inc.），捆绑附带 LICENSE。**tauri.conf.json 的 resources glob 用 `*`（`**` 不被 tauri 接受）；文件勿用 PowerShell Set-Content 写（会加 BOM 破坏 JSON）**。
 
+## 隐私与发布卫生（强制）
+
+仓库公开；文档、源码、注释、测试、i18n 示例、脚本和提交元数据都算已发布内容。不得写入：
+
+- 真实用户名/用户目录（`C:\Users\<name>`、`F:\...\<name>`、`/home/<name>`）：用 `%LOCALAPPDATA%`、`$env:LOCALAPPDATA`、`F:\Projects\...` 或 `<path>` 等占位符；代码禁止硬编码用户目录（运行时解析 env / exe 同目录 / resource_dir / PATH）。
+- 本机真实目录结构、私人项目名、素材/文件清单、个人笔记名：示例一律用通用名（如 `MyProject`、`F:\Projects\...`）。
+- 私人邮箱、真实部署令牌/访问令牌/密码、本机局域网 IP：示例用 `dev@local`、`<token>`、`192.168.0.100`/`127.0.0.1`；提交与标签身份统一用 GitHub noreply（`<id>+<user>@users.noreply.github.com`）。
+- 仅本地材料（`review/`、`.zcode/`、`.local/`、`video/`、`dist/`、`serve.toml`、本机截图/录制）不得入库；不要删除 `.gitignore` 中的对应规则，勿把 `serve.toml` 的真实令牌抄进文档或日志。
+
+提交/发布前必须检查：
+
+1. `git status --short` 确认没有意外带入本地材料。
+2. 全库搜索真实用户名、用户目录、私人邮箱、真实令牌与局域网 IP（`git grep -InE` 或 `grep -rInE`；占位符如 `C:\Users\x`、`192.168.0.100` 不算）。
+3. `git log --all --format='%an <%ae>%n%cn <%ce>'` 确认只有 GitHub noreply 邮箱。
+4. 发布二进制前扫描产物（`grep -a`/`strings` 搜真实用户名/用户目录）：Rust 会把构建机的 `.rustup`/`.cargo` 路径嵌进 exe；Windows 构建用 `RUSTFLAGS="--remap-path-prefix=<home>=C:\build"` 或在干净容器/中性目录构建，上传 Release 前重扫并重算 `SHA256SUMS.txt`。
+
+注意：`git push --force` 不能清除 GitHub 已缓存的旧提交（旧 SHA 仍可访问），也不能替换已上传的 Release 资产；彻底清除要 GitHub Support 清理或删库重建，Release 需重新构建上传。历史改写用 `git filter-repo` 并同步强制推送所有相关标签。
+
 ## 多语言（i18n）
 
 - **唯一 catalog**：仓库根 `i18n/{zh-CN,en-US}.json`，前端（`frontend/src/lib/i18n`）与 Rust（`src/i18n.rs`）读**同一份**文件，不要复制到别处。键命名 `surface.area.item`（surface ∈ common/gui/cli/err/web），占位符 `{name}`，复数写成 `key.one`/`key.other`
@@ -57,7 +75,7 @@ Build order (crate): config → detect → init → lore_backend → lore_projec
 - **隐藏/忽略机制**（替代 gitignore/skip-worktree）：
   - 用户自定义忽略（文件/格式/目录）→ **项目级 `.loreignore`**（Lore 原生过滤 status/stage；规则随仓库历史，与 gitignore 同语义；文件须无 BOM）；**被忽略文件在变更面板/文件树仍显示**（灰色 + 「已忽略」标记，可右键取消忽略——`get_tracked_files` walk 不过滤 loreignore，StatusPanel `visibleFiles` 对规则匹配文件灰显加入）
   - **程序私有目录 `.keinestamp/` 整体隔离**（2026-08-12 定稿）：`ensure_loreignore` 预设写入 `.keinestamp/`（lore 原生完全忽略——status/stage/branch reset 校验全不碰；程序只追踪项目内容）。web 产物（html_gen/timeline.json/previews_glb）由磁盘生成、部署 zip 上传，**不入库**（`commit_web` 已删除）；web 版本号 = `.keinestamp/web-version` 本地计数器（`web_revision_count`/`bump_web_version`，产物重建时自增，push.rs X-Web-Count 与 get_deploy_status 读它）；`load_hidden` 的 `.keinestamp/` 前缀过滤保留作双保险（用户删掉 loreignore 行时仍隐藏）
-  - 回退/恢复相关：`revision_changes` 过滤 `.keinestamp/` 前缀 + `.loreignore`（程序产物不检出；旧项目历史含 web 提交时防御，实测 demo_project 旧记录回退正常）；**branch reset 前 `reset_loreignore_to`**（`file reset --revision <目标> .loreignore`——自动记录文件 hidden 过滤看不到 dirty，但 lore 校验其内容）
+  - 回退/恢复相关：`revision_changes` 过滤 `.keinestamp/` 前缀 + `.loreignore`（程序产物不检出；旧项目历史含 web 提交时防御，实测旧测试项目记录回退正常）；**branch reset 前 `reset_loreignore_to`**（`file reset --revision <目标> .loreignore`——自动记录文件 hidden 过滤看不到 dirty，但 lore 校验其内容）
   - **web 只显示主线**：html_gen 模板 JS 渲染过滤 `superseded`（`mainline = entries.filter(e => !e.superseded)`）；timeline.json 数据保留 superseded（GUI 折叠区/回退需要）；serve 静态托管 html_gen 产物（无需另改）
   - **条目删除 tombstone**（2026-08-12）：`Timeline.removed_entries`（delete_entry 记录被删 id；`rebuild_cache` 重建时过滤——否则每次记录后把被删条目拉回）
   - **init 清理 `*.~loretemp`**（lore 原子写中断残留的临时文件，递归 walk 删除）
@@ -177,7 +195,7 @@ cd src-tauri; cargo build         # Backend only
 All in `frontend/src/`（组件在 `lib/`）。Key files:
 
 - `App.svelte` — 主布局、状态、**10s 轮询**（**不因 `document.hidden` 跳过**——用户常年在资源管理器删文件，窗口在后台；改用 `pollStatus` 单飞去重防叠加，并在 window focus / visibilitychange 立即补一次刷新）；`lore status` 实测 ~4s 是**在线仓库 + loreserver 离线时 remote 连接超时**——`run_lore` 统一强制 `--offline` 后本地操作全部毫秒级；push/sync/clone/list/delete/migrate create 等远程命令用 `run_lore_remote` 不带）；`status`/`get_rollback_state`/`get_project_log`/`check_lore_env` 均 **async + spawn_blocking**（同步命令会阻塞主线程导致 UI 冻结）；**run_lore 全局串行锁 + 分级超时**（只读命令 60s；stage/unstage/commit/status --scan 等会写 `.lore/mutable` 的命令 30min——1GB+ 资源慢盘写入超 60s 被 kill 会造成 mutable state 半写损坏 `Not found deserializing state`）；**record 的 Blender 预览只在 `preview_files` 实际包含可预览目标时准备 Blender**（`Some([])` = 无预览标记，不碰 Blender，避免下载/启动被误认为记录卡死）；**`revision_parent` 读 timeline 缓存**（`TimelineEntry.parent` 主线推导，零 lore 调用；旧缓存 fallback lore info）；`lore service` 0.8.6 实测不可用；GUI 回退/恢复**命令完成即清遮罩 + toast**（loadProject 后台刷新，避免"完成提示后转圈"）。恢复按钮（`rollback_point && head_matches` 时可用）；备份按钮接线；无冲突对话框（v2 已删 ConflictDialog）
-- **store GC 语义**（2026-08-12 实测）：lore 分块 store 会清理「远端已有副本的本地孤儿块」——**在线仓库（push 过）** 的孤儿/历史块可被 `repository gc`/维护清理 → 回退被顶替记录报 `Address not found`（demo_project 事故）；**离线仓库 GC 不删块**（本地唯一副本）；`run_lore` 统一带 **`--no-gc`** 阻止自动增量 GC（只读命令无副作用；显式 `repository gc` 仍可跑）；`Address not found` 由 `translate_lore_error` 转译为中文（"数据已不在本地存储：可能被清理或尚未从服务器下载"）；**clone 只下载最新状态** → `clone_repo_to` 后 `fetch_full_history`（逐 revision `repository dump` 在线拉全历史块，尽力而为）；**回退失败（首次）自动还原备份**（rollback_inner 失败 → `restore_backup_at`，避免 dirty 文件"消失"后下次回退清空备份目录丢数据）；**web 产物 dirty 卡 branch reset**：跳 web 父后 diff 含 web 提交改动 → 回退检出 `.keinestamp/web/` 文件（index.html/glb）→ 应用层 hidden 过滤看不到、lore 校验 tracked dirty 拒绝 reset → 修复：`revision_changes` 过滤 `.keinestamp/web/` 路径（不检出 web 产物）+ `reset_hidden_dirty`（branch reset 前从 HEAD 树 dump 取隐藏 tracked 清单 `file reset --force` 还原，loreignore 文件如 timeline.json status 不可见但 reset 仍校验，须 --force）接入 rollback_inner 与 finish_rollback_restore
+- **store GC 语义**（2026-08-12 实测）：lore 分块 store 会清理「远端已有副本的本地孤儿块」——**在线仓库（push 过）** 的孤儿/历史块可被 `repository gc`/维护清理 → 回退被顶替记录报 `Address not found`（历史事故）；**离线仓库 GC 不删块**（本地唯一副本）；`run_lore` 统一带 **`--no-gc`** 阻止自动增量 GC（只读命令无副作用；显式 `repository gc` 仍可跑）；`Address not found` 由 `translate_lore_error` 转译为中文（"数据已不在本地存储：可能被清理或尚未从服务器下载"）；**clone 只下载最新状态** → `clone_repo_to` 后 `fetch_full_history`（逐 revision `repository dump` 在线拉全历史块，尽力而为）；**回退失败（首次）自动还原备份**（rollback_inner 失败 → `restore_backup_at`，避免 dirty 文件"消失"后下次回退清空备份目录丢数据）；**web 产物 dirty 卡 branch reset**：跳 web 父后 diff 含 web 提交改动 → 回退检出 `.keinestamp/web/` 文件（index.html/glb）→ 应用层 hidden 过滤看不到、lore 校验 tracked dirty 拒绝 reset → 修复：`revision_changes` 过滤 `.keinestamp/web/` 路径（不检出 web 产物）+ `reset_hidden_dirty`（branch reset 前从 HEAD 树 dump 取隐藏 tracked 清单 `file reset --force` 还原，loreignore 文件如 timeline.json status 不可见但 reset 仍校验，须 --force）接入 rollback_inner 与 finish_rollback_restore
 - `lib/SettingsDialog.svelte` — 四页：**通用 · 标签 · 服务器 · 关于**（2026-11-03 由「Blender」改名，并把「Blender 版本管理」区块移到「通用」区块**下方**：通用=自动恢复/语言/提交身份/关闭行为）。关于页切过去才读取：版本 / Lore 运行时 / 程序与配置目录 / 更新检查，失败如实显示、不弹窗；无新版/离线不阻塞；只读页无底部按钮（点遮罩关闭），有新版时状态行版本号可点击打开发布页。流程 / 标签为项目级（`.keinestamp/tags.toml`）：卡片式（每个流程一张卡：名称输入 + 标签数 + 折叠式「+ 添加标签」），删除流程需**二次点击确认**（4s 超时还原），标题旁 `?` 气泡说明用法；流程增删改名、标签增删、恢复默认；默认仅 Blender 流程（原「建模流程」改名）；保存后 `onTagGroupsSaved` 回传主界面，记录弹窗与时间线筛选即时刷新
 - `lib/ActionBar.svelte` — 记录 / 恢复 / 备份 / 部署
 - `lib/EntryList.svelte` — 时间线卡片（id = lore revision sig）、★ milestone、右键导出/回退、回退点灰显；**「文本改动」区块已删除**（2026-08-12：diff 展示依赖 file_status（后端恒空）导致 A 状态误显，直接移除——只需「文件变动」；`get_file_diff`/`file_diff` 后端命令同步删除）
