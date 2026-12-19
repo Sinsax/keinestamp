@@ -117,20 +117,20 @@
     gap: 6px;
     padding: 4px 18px;
     border-radius: 999px;
-    background: var(--accent) !important;
-    border-color: var(--accent) !important;
+    background: var(--accent-fill) !important;
+    border-color: var(--accent-fill) !important;
     color: #fff !important;
-    box-shadow: var(--accent-shadow);
+    box-shadow: none;
   }
   .record-btn .ab-label {
     font-size: 12.5px;
   }
   .record-btn .ab-hint {
-    color: rgba(255, 255, 255, 0.72);
+    color: rgba(255, 255, 255, 0.9);
   }
   .record-btn:hover:not(:disabled) {
-    background: var(--accent-hover) !important;
-    border-color: var(--accent-hover) !important;
+    background: var(--accent-fill-hover) !important;
+    border-color: var(--accent-fill-hover) !important;
   }
   .deploy-btn {
     color: var(--success) !important;
@@ -147,7 +147,7 @@
   }
   .backup-btn .ab-hint {
     color: var(--tint);
-    opacity: 0.75;
+    opacity: 0.9;
   }
   .deploy-btn:hover:not(:disabled) {
     background: var(--success-soft) !important;
@@ -155,14 +155,14 @@
   }
   .deploy-btn .ab-hint {
     color: var(--success);
-    opacity: 0.75;
+    opacity: 0.9;
   }
   .deploy-btn.ahead {
     color: var(--error) !important;
   }
   .deploy-btn.ahead .ab-hint {
     color: var(--error);
-    opacity: 0.75;
+    opacity: 0.9;
   }
   .deploy-btn.ahead:hover:not(:disabled) {
     background: color-mix(in srgb, var(--error) 9%, transparent) !important;

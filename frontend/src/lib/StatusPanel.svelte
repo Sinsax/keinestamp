@@ -818,12 +818,63 @@
   :global(.sp-item.sp-st-u) { background: color-mix(in srgb, var(--text-dim) 9%, transparent); }
   :global(.sp-item.sp-st-u:hover) { background: color-mix(in srgb, var(--text-dim) 16%, transparent); }
   :global(.sp-check) {
-    width: 13px;
-    height: 13px;
+    width: 16px;
+    height: 16px;
     margin: 0;
-    accent-color: var(--accent);
+    padding: 0;
     cursor: pointer;
     flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--surface);
+    border: 1.5px solid color-mix(in srgb, var(--text-dim) 62%, var(--border-strong));
+    border-radius: 4px;
+    color: transparent;
+    box-sizing: border-box;
+    transition: background-color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease),
+      box-shadow var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease);
+  }
+  :global(.sp-check svg) {
+    width: 11px;
+    height: 11px;
+    display: block;
+    pointer-events: none;
+  }
+  :global(.sp-check:hover:not(:disabled)) {
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 8%, var(--surface));
+  }
+  :global(.sp-check.checked),
+  :global(.sp-check.mixed) {
+    border-color: var(--accent-fill);
+    background: var(--accent-fill);
+    color: #fff;
+  }
+  :global(.sp-check.checked:hover:not(:disabled)),
+  :global(.sp-check.mixed:hover:not(:disabled)),
+  :global(.sp-check.checked:active:not(:disabled)),
+  :global(.sp-check.mixed:active:not(:disabled)) {
+    background: var(--accent-fill-hover);
+    border-color: var(--accent-fill-hover);
+  }
+  :global(.sp-check:active:not(:disabled)) { transform: scale(0.92); }
+  :global(.sp-check:focus-visible) {
+    outline: none;
+    box-shadow: var(--ring);
+  }
+  :global(.sp-check:disabled) {
+    cursor: not-allowed;
+    opacity: 0.8;
+    background: var(--surface2);
+    border-color: color-mix(in srgb, var(--text-dim) 55%, var(--border-strong));
+    color: var(--text-dim);
+  }
+  :global(.sp-check.checked:disabled),
+  :global(.sp-check.mixed:disabled) {
+    background: var(--accent-fill);
+    border-color: var(--accent-fill);
+    color: #fff;
   }
   :global(.sp-icon) { font-size: 12px; width: 16px; text-align: center; flex-shrink: 0; }
   :global(.sp-file-icon) { font-size: 12px; width: 16px; text-align: center; flex-shrink: 0; }
@@ -1039,4 +1090,3 @@
     cursor: default;
   }
 </style>
-

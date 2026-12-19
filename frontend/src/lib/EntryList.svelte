@@ -406,10 +406,12 @@
       {@const entryTag = entry.tag || null}
       {@const prevEntry = grouped[i - 1]?.entry}
       {@const supersededGroup = supersededGroupAt[i]}
+      {@const dimmed = isEntryDimmed(entry)}
+      {@const entryPreviews = previewsOf(entry)}
       {#if g.showGroup}
         <div class="tag-group">
-          <span class="tag-group-dot" style="background:{g.groupColor}"></span>
-          <span class="tag-group-label" style="color:{g.groupColor}">{g.groupLabel}</span>
+          <span class="tag-group-dot" style="--tag-c:{g.groupColor}"></span>
+          <span class="tag-group-label" style="--tag-c:{g.groupColor}">{g.groupLabel}</span>
           <span class="tag-group-line"></span>
         </div>
       {/if}
@@ -426,11 +428,12 @@
           <span class="tl-line"></span>
           <span
             class="tl-node"
+            class:tagged={!!entryTag}
             class:ms={!!entry.milestone}
             class:superseded={entry.superseded}
-            class:dim={isEntryDimmed(entry)}
+            class:dim={dimmed}
             class:sel={entry.id === selectedId}
-            style={entryTag && !entry.milestone ? `background:${tagColor(entryTag)}` : ''}
+            style={entryTag && !entry.milestone ? `--tag-c:${tagColor(entryTag)}` : ''}
           ></span>
         </div>
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
@@ -439,7 +442,7 @@
         class:active={entry.id === selectedId}
         class:tagged={!!entryTag}
         class:milestone={!!entry.milestone}
-        class:dimmed={isEntryDimmed(entry)}
+        class:dimmed={dimmed}
         class:superseded={entry.superseded}
         style={`${entryTag ? `--tag-color:${tagColor(entryTag)}` : ''}--card-delay:${Math.min(i, 15) * 24}ms`}
         onclick={(e) => { e.stopPropagation(); onSelect(entry.id); }}
@@ -499,7 +502,7 @@
             <div class="detail-row"><span class="detail-label">{t('gui.entrylist.workflow')}</span><span class="detail-value">{categoryLabel(entry.tag_category) || t('gui.entrylist.uncategorized')}</span></div>
             <div class="detail-row"><span class="detail-label">{t('gui.entrylist.tags')}</span><span class="detail-value">{(entry.tags && entry.tags.length > 0 ? entry.tags.join(', ') : entryTag) || t('gui.entrylist.none')}</span></div>
             <div class="detail-row"><span class="detail-label">{t('gui.entrylist.files')}</span><span class="detail-value">{t('gui.entrylist.countSuffix', { n: entry.files.length })}</span></div>
-            <div class="detail-row"><span class="detail-label">{t('gui.entrylist.preview')}</span><span class="detail-value">{t('gui.entrylist.countSuffix', { n: previewsOf(entry).length })}</span></div>
+            <div class="detail-row"><span class="detail-label">{t('gui.entrylist.preview')}</span><span class="detail-value">{t('gui.entrylist.countSuffix', { n: entryPreviews.length })}</span></div>
             {#if entry.preview_errors && entry.preview_errors.length > 0}
               <div class="detail-row"><span class="detail-label">{t('gui.entrylist.previewErrors')}</span><span class="detail-value">{t('gui.entrylist.countSuffix', { n: entry.preview_errors.length })}</span></div>
             {/if}
@@ -524,15 +527,15 @@
           </div>
         {/if}
 
-        {#if previewsOf(entry).length > 0}
+        {#if entryPreviews.length > 0}
           <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
           <div class="section-header" onclick={(e) => { e.stopPropagation(); toggleSection(entry.id, 'previews'); }}>
             <span class="arr">{hasSection(entry.id, 'previews') ? '▾' : '▸'}</span>
-            <span>{t('gui.entrylist.previewsWithCount', { n: previewsOf(entry).length })}</span>
+            <span>{t('gui.entrylist.previewsWithCount', { n: entryPreviews.length })}</span>
           </div>
           {#if hasSection(entry.id, 'previews')}
             <div class="section-body preview-list">
-              {#each previewsOf(entry) as p}
+              {#each entryPreviews as p}
                 <div class="preview-row">
                   <span class="preview-type-badge">{previewLabelForKind(p.type)}</span>
                   <span class="preview-file" title={p.file}>{p.file}</span>
@@ -852,8 +855,10 @@
     border-radius: 50%;
     background: var(--surface3);
     box-shadow: 0 0 0 3px var(--surface);
-    transition: background 0.12s;
+    transition: background 0.16s var(--ease), box-shadow 0.2s var(--ease), transform 0.16s var(--ease-out);
   }
+  /* 标签节点色随主题与正文色混合：日间更实、夜间更亮 */
+  .tl-node.tagged { background: color-mix(in srgb, var(--tag-c) 76%, var(--text)); }
   .tl-node.sel { background: var(--tint); }
   .tl-node.ms { background: var(--accent); }
   .tl-node.superseded { background: var(--border-strong); }
@@ -868,8 +873,10 @@
     box-shadow: none;
     padding: 7px 10px;
     margin-bottom: 2px;
+    transition: background-color var(--dur) var(--ease), border-color var(--dur) var(--ease),
+      color var(--dur) var(--ease);
     /* 列表出现动画：轻 fadeUp + 逐条 stagger（--card-delay） */
-    animation: card-in 0.24s var(--ease) both;
+    animation: card-in 0.26s var(--ease-out) backwards;
     animation-delay: var(--card-delay, 0ms);
   }
   @keyframes card-in {
@@ -929,13 +936,13 @@
     border-color: var(--accent);
   }
   .ms-badge.active {
-    background: var(--accent);
-    border-color: var(--accent);
+    background: var(--accent-fill);
+    border-color: var(--accent-fill);
     color: #fff;
   }
   .ms-badge.active:hover {
-    background: var(--accent-hover);
-    border-color: var(--accent-hover);
+    background: var(--accent-fill-hover);
+    border-color: var(--accent-fill-hover);
     color: #fff;
   }
   .preview-badge {
@@ -1122,8 +1129,8 @@
     color: var(--accent);
   }
   .tag-group { display: flex; align-items: center; gap: 7px; margin: 10px 0 5px; margin-left: 23px; }
-  .tag-group-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; box-shadow: 0 0 0 2.5px var(--surface); }
-  .tag-group-label { font-size: 11px; font-weight: 700; letter-spacing: 0.2px; }
+  .tag-group-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; box-shadow: 0 0 0 2.5px var(--surface); background: color-mix(in srgb, var(--tag-c) 78%, var(--text)); }
+  .tag-group-label { font-size: 11px; font-weight: 700; letter-spacing: 0.2px; color: color-mix(in srgb, var(--tag-c) 72%, var(--text)); }
   .tag-group-line { flex: 1; height: 1px; background: var(--border); }
   .tag-badge {
     display: inline-block;
@@ -1265,14 +1272,14 @@
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    background: var(--accent) !important;
-    border-color: var(--accent) !important;
+    background: var(--accent-fill) !important;
+    border-color: var(--accent-fill) !important;
     color: #fff !important;
     font-weight: 600;
   }
   .site-open-btn:hover:not(:disabled) {
-    background: var(--accent-hover) !important;
-    border-color: var(--accent-hover) !important;
+    background: var(--accent-fill-hover) !important;
+    border-color: var(--accent-fill-hover) !important;
   }
   .site-hint {
     font-size: 10px;
@@ -1323,4 +1330,3 @@
     cursor: default;
   }
 </style>
-

@@ -20,7 +20,7 @@
     onNewProject: () => void
     onSettings: () => void
     theme?: 'day' | 'night'
-    onToggleTheme?: () => void
+    onToggleTheme?: (x?: number, y?: number) => void
     onRemoveRecent?: (path: string) => void
     onReorder?: (paths: string[]) => void
   } = $props()
@@ -183,7 +183,7 @@
     </button>
   </div>
   <div class="tabs-actions">
-    <button class="project-tab theme-tab" onclick={onToggleTheme} title={theme === 'night' ? t('gui.tabs.themeToDay') : t('gui.tabs.themeToNight')}>
+    <button class="project-tab theme-tab" onclick={(e) => onToggleTheme(e.clientX, e.clientY)} title={theme === 'night' ? t('gui.tabs.themeToDay') : t('gui.tabs.themeToNight')}>
       {#if theme === 'night'}
         <svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 9.6A6.5 6.5 0 1 1 6.4 1.5a5.2 5.2 0 0 0 8.1 8.1z"/></svg>
       {:else}
@@ -291,8 +291,8 @@
   }
   .project-tab.active {
     background: var(--surface);
-    border-color: var(--border);
-    box-shadow: var(--shadow-sm);
+    border-color: var(--border-strong);
+    box-shadow: none;
     color: var(--text);
     font-weight: 600;
   }
@@ -360,5 +360,7 @@
     background: color-mix(in srgb, var(--text-dim) 9%, transparent);
     color: var(--text);
   }
+  .theme-tab svg { transition: transform 0.45s var(--ease); }
+  .theme-tab:hover svg { transform: rotate(18deg) scale(1.06); }
+  .theme-tab:active svg { transform: rotate(90deg) scale(0.85); }
 </style>
-

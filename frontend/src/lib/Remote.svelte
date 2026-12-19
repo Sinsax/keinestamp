@@ -283,7 +283,8 @@
     transition: background 0.12s, color 0.12s;
   }
   .open-btn:hover {
-    background: var(--accent);
+    background: var(--accent-fill);
+    border-color: var(--accent-fill);
     color: #fff;
   }
   .remote-head {
@@ -455,4 +456,3 @@
     white-space: nowrap;
   }
 </style>
-

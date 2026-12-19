@@ -121,11 +121,39 @@ const rollbackModifiedFiles = $derived(rollbackState.modified_files)
   let blenderDlActive = $state(false)
   let loadSeq = 0
   let theme = $state<'day' | 'night'>(localStorage.getItem('keinestamp_theme') === 'night' ? 'night' : 'day')
+  let themeRipple = $state<{ x: number; y: number; id: number } | null>(null)
+  let themeFadeTimer: number | undefined
+  let themeRippleTimer: number | undefined
 
   $effect(() => {
     document.documentElement.dataset.theme = theme
     localStorage.setItem('keinestamp_theme', theme)
   })
+
+  // 日夜切换：全局颜色平滑过渡 + 从按钮位置扩散的柔光涟漪。
+  // 不用 View Transitions：WebKitGTK 下快照层会闪一下/裁切异常，普通 CSS 过渡最稳。
+  function toggleTheme(x?: number, y?: number) {
+    const next = theme === 'day' ? 'night' : 'day'
+    const root = document.documentElement
+    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
+    if (reduce) {
+      theme = next
+      root.dataset.theme = next
+      localStorage.setItem('keinestamp_theme', next)
+      return
+    }
+    const ox = x ?? window.innerWidth - 28
+    const oy = y ?? 20
+    root.classList.add('theme-fade')
+    window.clearTimeout(themeFadeTimer)
+    themeFadeTimer = window.setTimeout(() => root.classList.remove('theme-fade'), 480)
+    theme = next
+    root.dataset.theme = next
+    localStorage.setItem('keinestamp_theme', next)
+    themeRipple = { x: ox, y: oy, id: Date.now() }
+    window.clearTimeout(themeRippleTimer)
+    themeRippleTimer = window.setTimeout(() => (themeRipple = null), 700)
+  }
 
   // 语言切换后：状态面板 / 时间线 / 日志里的文案由后端生成，需要按新语言重新拉一次
   let localeSeen = -1
@@ -1005,7 +1033,7 @@ const rollbackModifiedFiles = $derived(rollbackState.modified_files)
   onNewProject={handleNewProject}
   onSettings={() => showSettings = true}
   theme={theme}
-  onToggleTheme={() => theme = theme === 'day' ? 'night' : 'day'}
+  onToggleTheme={toggleTheme}
   onRemoveRecent={handleRemoveRecent}
   onReorder={handleReorder}
 />
@@ -1295,6 +1323,7 @@ const rollbackModifiedFiles = $derived(rollbackState.modified_files)
     border: 1px solid var(--border);
     border-radius: var(--panel-radius);
     box-shadow: var(--shadow-panel);
+    animation: panel-rise var(--dur-slow) var(--ease-out) 40ms backwards;
   }
   .timeline-panel {
     background: var(--surface);
@@ -1306,6 +1335,7 @@ const rollbackModifiedFiles = $derived(rollbackState.modified_files)
     flex-direction: column;
     flex-shrink: 0;
     transition: none;
+    animation: panel-rise var(--dur-slow) var(--ease-out) 80ms backwards;
   }
   .tl-resize {
     width: 9px;

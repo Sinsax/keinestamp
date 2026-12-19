@@ -48,4 +48,3 @@
     box-shadow: 0 0 0 2.5px color-mix(in srgb, var(--success) 18%, transparent);
   }
 </style>
-

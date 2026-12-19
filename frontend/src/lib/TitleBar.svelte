@@ -90,7 +90,7 @@
     color: var(--text-dim);
     margin-left: 8px;
     white-space: nowrap;
-    opacity: 0.8;
+    opacity: 0.92;
   }
   .tb-spacer {
     flex: 1;
@@ -123,8 +123,7 @@
     color: var(--text);
   }
   .tb-close:hover {
-    background: var(--error);
+    background: var(--error-fill);
     color: #fff;
   }
 </style>
-

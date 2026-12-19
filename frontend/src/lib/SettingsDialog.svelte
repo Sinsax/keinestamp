@@ -544,10 +544,10 @@ async function loadTagGroups() {
 </script>
 
 {#snippet iconOk()}
-  <svg class="st-icon ok" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6.4" /><path d="M5.3 8.2l1.9 1.9 3.5-3.9" /></svg>
+<svg class="st-icon ok" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6.4" /><path d="M5.3 8.2l1.9 1.9 3.5-3.9" /></svg>
 {/snippet}
 {#snippet iconFail()}
-  <svg class="st-icon fail" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6.4" /><path d="M5.6 5.6l4.8 4.8M10.4 5.6l-4.8 4.8" /></svg>
+<svg class="st-icon fail" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6.4" /><path d="M5.6 5.6l4.8 4.8M10.4 5.6l-4.8 4.8" /></svg>
 {/snippet}
 
 <div class="dialog-overlay" onclick={onClose} role="presentation">
@@ -1131,8 +1131,8 @@ async function loadTagGroups() {
 }
 .svc-toggle:hover { border-color: var(--tint); color: var(--text); }
 .svc-toggle.on {
-  background: var(--accent);
-  border-color: var(--accent);
+  background: var(--accent-fill);
+  border-color: var(--accent-fill);
   color: #fff;
   font-weight: 600;
 }

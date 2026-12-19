@@ -45,11 +45,9 @@
     previewMarkedSet?: Set<string>
   } = $props()
 
-  let indet = $state(false)
-  $effect(() => { indet = dirState(node) === 'partial' })
-
   const isDir = $derived(node.children.length > 0)
   const status = $derived(isDir ? undefined : statusOf(node.path))
+  const dirCheck = $derived(dirState(node))
 
   const rollbackMark = $derived(rollbackChangeSet.has(node.path))
   const rollbackDeleted = $derived(rollbackDeletedSet.has(node.path))
@@ -70,15 +68,22 @@
 {#if isDir}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <div class="sp-item sp-dir" class:sp-ignored={ignored} onclick={() => { if (!ignored) onToggleDir(node) }} oncontextmenu={(e) => { e.preventDefault(); e.stopPropagation(); onContextMenu(node.path, true, e.clientX, e.clientY) }} title={t('gui.statustree.dirTitle')}>
-    <input
-      type="checkbox"
+    <button
+      type="button"
       class="sp-check"
-      checked={dirState(node) !== 'none'}
-      bind:indeterminate={indet}
+      class:checked={dirCheck !== 'none' && dirCheck !== 'partial'}
+      class:mixed={dirCheck === 'partial'}
+      role="checkbox"
+      aria-checked={dirCheck === 'partial' ? 'mixed' : dirCheck !== 'none'}
       disabled={ignored}
-      onclick={(e) => e.stopPropagation()}
-      onchange={() => onToggleDir(node)}
-    />
+      onclick={(e) => { e.stopPropagation(); if (!ignored) onToggleDir(node) }}
+    >
+      {#if dirCheck === 'partial'}
+        <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2.5 6h7"/></svg>
+      {:else if dirCheck !== 'none'}
+        <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 6.2 5 8.6l4.5-4.8"/></svg>
+      {/if}
+    </button>
     <span class="sp-row" style="padding-left: {depth * 28}px">
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
       <span class="sp-arrow" onclick={(e) => { e.stopPropagation(); onToggleCollapse(node.path) }} title={t('gui.statustree.expandCollapse')}>
@@ -119,15 +124,20 @@
 {:else}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <div class="sp-item {stClass}" class:sp-ignored={ignored} onclick={() => { if (!ignored && !rollbackDeleted) onToggleFile(node.path) }} oncontextmenu={(e) => { e.preventDefault(); e.stopPropagation(); onContextMenu(node.path, false, e.clientX, e.clientY) }}>
-    <input
-      type="checkbox"
+    <button
+      type="button"
       class="sp-check"
-      checked={isChecked(node.path)}
+      class:checked={isChecked(node.path)}
+      role="checkbox"
+      aria-checked={isChecked(node.path)}
       disabled={ignored || rollbackDeleted}
-      onclick={(e) => e.stopPropagation()}
-      onchange={() => onToggleFile(node.path)}
+      onclick={(e) => { e.stopPropagation(); if (!ignored && !rollbackDeleted) onToggleFile(node.path) }}
       title={rollbackDeleted ? t('gui.statustree.fileTitleDeleted') : ignored ? t('gui.statustree.fileTitleIgnored') : t('gui.statustree.fileTitleNormal')}
-    />
+    >
+      {#if isChecked(node.path)}
+        <svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 6.2 5 8.6l4.5-4.8"/></svg>
+      {/if}
+    </button>
     <span class="sp-row" style="padding-left: {depth * 28}px">
       <span class="sp-icon" style="color: {statusColor(status?.x || ' ', status?.y || ' ')}">
         {#if statusIconType(status?.x || ' ', status?.y || ' ') === 'added'}
@@ -195,14 +205,13 @@
     font-weight: 600;
   }
   :global(.sp-item.sp-ignored) {
-    opacity: 0.5;
+    /* 不再整行降透明度：与复选框自身的禁用透明度叠加后几乎看不见。
+       忽略态用灰色删除线 + 「已忽略」徽标 + 禁用复选框表达。 */
+    opacity: 1;
   }
   :global(.sp-item.sp-ignored .sp-path) {
     text-decoration: line-through;
     color: var(--text-dim);
-  }
-  :global(.sp-item.sp-ignored .sp-check) {
-    opacity: 0.4;
   }
   .sp-ignored-badge {
     font-size: 9px;
@@ -220,4 +229,3 @@
     font-weight: 700 !important;
   }
 </style>
-
