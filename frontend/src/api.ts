@@ -211,6 +211,21 @@ export async function setCurrentBlenderVersion(version: string): Promise<void> {
   return invoke<void>('set_current_blender_version', { version })
 }
 
+/** 当前使用的 Blender 可执行文件路径（app-config.blender_path；空串 = 未设置） */
+export async function getBlenderPath(): Promise<string> {
+  return invoke<string>('get_blender_path')
+}
+
+/** 选择本地 Blender 可执行文件（后端校验后写入并返回规范化路径） */
+export async function setLocalBlenderPath(path: string): Promise<string> {
+  return invoke<string>('set_local_blender_path', { path })
+}
+
+/** 清除已配置的 Blender 路径（之后使用应用内管理的版本或自动下载） */
+export async function clearBlenderPath(): Promise<void> {
+  return invoke<void>('set_blender_path', { path: '' })
+}
+
 export async function openWebTimeline(path: string): Promise<void> {
   return invoke<void>('open_web_timeline', { path })
 }

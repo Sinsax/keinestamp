@@ -1488,6 +1488,20 @@ fn set_blender_path(path: String) {
     keinestamp::app_config::set_blender_path(&path);
 }
 
+/// 选择本地 Blender 可执行文件：校验后写入 app-config.blender_path，返回规范化路径。
+#[tauri::command]
+async fn set_local_blender_path(path: String) -> Result<String, String> {
+    let handle = tokio::task::spawn_blocking(move || -> Result<String, String> {
+        let p = PathBuf::from(&path);
+        keinestamp::blender_download::validate_local_blender(&p).map_err(|e| e.to_string())?;
+        let canonical = std::fs::canonicalize(&p).unwrap_or(p);
+        let s = canonical.to_string_lossy().to_string();
+        keinestamp::app_config::set_blender_path(&s);
+        Ok(s)
+    });
+    handle.await.map_err(|e| e.to_string())?
+}
+
 #[tauri::command]
 fn get_deploy_token() -> String {
     eprintln!("[debug] get_deploy_token()");
@@ -1937,6 +1951,7 @@ pub fn run() {
             delete_blender_version,
             get_blender_path,
             set_blender_path,
+            set_local_blender_path,
             get_current_blender_version,
             set_current_blender_version,
             get_deploy_token,

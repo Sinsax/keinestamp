@@ -547,10 +547,13 @@ fn find_file(dir: &Path, name: &str) -> Option<PathBuf> {
 
 pub fn find_bundled_blender() -> Option<PathBuf> {
     eprintln!("[debug] find_bundled_blender: checking configured path");
-    let current = crate::app_config::get_blender_path();
-    if current.is_some() {
-        eprintln!("[debug] find_bundled_blender: found at {:?}", current);
-        return current;
+    if let Some(current) = crate::app_config::get_blender_path() {
+        if current.is_file() {
+            eprintln!("[debug] find_bundled_blender: found at {:?}", current);
+            return Some(current);
+        }
+        // 配置的路径已被删除/移动（如手动卸载了本地 Blender）→ 忽略并回落到应用内安装目录或自动下载
+        eprintln!("[debug] find_bundled_blender: configured path missing, ignoring: {:?}", current);
     }
 
     let blender_name = if cfg!(target_os = "windows") {
@@ -584,6 +587,39 @@ pub fn ensure_blender() -> Result<PathBuf> {
 
     eprintln!("[debug] ensure_blender: Blender not installed, auto-downloading...");
     download_blender(None)
+}
+
+/// 校验用户选择的本地 Blender 可执行文件：文件存在，且 `--version` 输出可识别为 Blender。
+pub fn validate_local_blender(path: &Path) -> Result<()> {
+    if !path.is_file() {
+        anyhow::bail!(crate::i18n::tf(
+            "err.blender.invalidPath",
+            &[("path", &path.display().to_string())]
+        ));
+    }
+    let out = crate::process_util::hide_console(std::process::Command::new(path))
+        .arg("--version")
+        .output()
+        .map_err(|e| {
+            anyhow::anyhow!(crate::i18n::tf(
+                "err.blender.notBlender",
+                &[("path", &path.display().to_string()), ("error", &e.to_string())]
+            ))
+        })?;
+    let mut text = String::from_utf8_lossy(&out.stdout).to_string();
+    text.push_str(&String::from_utf8_lossy(&out.stderr));
+    if !out.status.success() || !text.to_lowercase().contains("blender") {
+        let detail = if text.trim().is_empty() {
+            format!("exit code {:?}", out.status.code())
+        } else {
+            text.trim().chars().take(200).collect()
+        };
+        anyhow::bail!(crate::i18n::tf(
+            "err.blender.notBlender",
+            &[("path", &path.display().to_string()), ("error", &detail)]
+        ));
+    }
+    Ok(())
 }
 
 /// 从 exe 路径解析版本号：`...\blender-4.2.0-windows-x64\blender.exe` → `4.2.0`；无法解析 → None
@@ -651,6 +687,16 @@ mod tests {
     #[test]
     fn test_default_version() {
         assert!(!DEFAULT_BLENDER_VERSION.is_empty());
+    }
+
+    #[test]
+    fn test_validate_local_blender_rejects_missing_path() {
+        let p = std::env::temp_dir().join(format!(
+            "keinestamp_missing_blender_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_file(&p);
+        assert!(validate_local_blender(&p).is_err());
     }
 
     #[test]

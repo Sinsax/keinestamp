@@ -47,7 +47,7 @@
         "general": "General"
       },
       "blender": {
-        "hint": "Keinestamp bundles its own Blender; your system install is untouched and there is no add-on conflict",
+        "hint": "Keinestamp can use its own managed Blender (auto-downloaded, no add-on conflicts) or a local Blender executable you choose",
         "detecting": "Detecting versions…",
         "notDetected": "Not detected — click \"Check for new versions\"",
         "latestSuffix": " (latest)",
@@ -62,14 +62,23 @@
         "dlDownloading": "Downloading…",
         "dlDone": "Download complete — the bundled Blender is used, no add-on conflicts ✓",
         "dlDeleted": "Deleted Blender {version}",
-        "downloading": "Downloading…"
+        "downloading": "Downloading…",
+        "currentPathLabel": "Current Blender executable",
+        "notSet": "Not set (uses the app-managed Blender when previews are needed)",
+        "pickLocal": "Choose local Blender…",
+        "pickLocalTitle": "Select the Blender executable",
+        "pickLocalDone": "Now using the selected local Blender",
+        "clearLocal": "Clear path",
+        "clearLocalTitle": "Clear the configured Blender path (falls back to the app-managed copy or auto-download)",
+        "clearLocalDone": "Cleared the Blender path",
+        "pathError": "Failed to set the local Blender: {error}"
       },
       "tags": {
         "sectionTitle": "Workflows and tags",
         "noProject": "Open a project first to configure workflows and tags (stored inside the project, this project only)",
         "loading": "Reading workflow config…",
         "retry": "Retry",
-        "hint": "Workflows categorise records and each keeps its own tags. Applies to this project only; one Blender workflow by default.",
+        "hint": "Global workflows and tags: the defaults for every project. Each project can override them from the tag button in the timeline toolbar.",
         "flowNamePlaceholder": "Workflow name",
         "newFlowLabel": "New workflow",
         "deleteFlow": "Delete workflow",

@@ -48,6 +48,10 @@
   let versions = $state<string[]>([])
   let installedVersions = $state<string[]>([])
   let currentBlenderVersion = $state('')
+  let blenderPath = $state('')
+  let blenderPathMsg = $state('')
+  let blenderPathMsgType = $state<'ok' | 'error'>('ok')
+  let selectedVersionDirty = $state(false)
   let switchNotice = $state('')
   let versionsLoading = $state(false)
   let cooldownLeft = $state(0)
@@ -110,6 +114,7 @@
         loreEnabled = loreOn
         const close = await api.getCloseAction()
         closeAction = close === false ? 'quit' : 'tray'
+        blenderPath = await api.getBlenderPath()
       } catch { /* ignore */ }
     })()
 
@@ -166,6 +171,9 @@
     } catch { /* ignore */ }
     try {
       currentBlenderVersion = await api.getCurrentBlenderVersion()
+    } catch { /* ignore */ }
+    try {
+      blenderPath = await api.getBlenderPath()
     } catch { /* ignore */ }
   }
 
@@ -232,6 +240,9 @@ async function loadTagGroups() {
     dlPercent = 0
     try {
       const exePath = await api.downloadBlender(selectedVersion || null)
+      blenderPath = exePath
+      blenderPathMsg = ''
+      selectedVersionDirty = false
       dlPhase = 'done'
       dlMessage = t('gui.settings.blender.dlDone')
       loadInstalled()
@@ -241,6 +252,41 @@ async function loadTagGroups() {
       console.error('blender download failed', e)
     }
     downloading = false
+  }
+
+  // 选择本地已有的 Blender 可执行文件（校验后立即生效，写入 app-config.blender_path）
+  async function pickLocalBlender() {
+    try {
+      const picked = await open({
+        multiple: false,
+        directory: false,
+        title: t('gui.settings.blender.pickLocalTitle'),
+      })
+      if (!picked || typeof picked !== 'string') return
+      const saved = await api.setLocalBlenderPath(picked)
+      blenderPath = saved
+      blenderPathMsg = t('gui.settings.blender.pickLocalDone')
+      blenderPathMsgType = 'ok'
+      // 本地路径优先于版本下拉框：避免点「保存」时被下拉框里的受管版本覆盖
+      selectedVersionDirty = false
+      try { currentBlenderVersion = await api.getCurrentBlenderVersion() } catch { /* ignore */ }
+    } catch (e: any) {
+      blenderPathMsg = t('gui.settings.blender.pathError', { error: detailOf(e) })
+      blenderPathMsgType = 'error'
+    }
+  }
+
+  async function clearBlenderPath() {
+    try {
+      await api.clearBlenderPath()
+      blenderPath = ''
+      blenderPathMsg = t('gui.settings.blender.clearLocalDone')
+      blenderPathMsgType = 'ok'
+      try { currentBlenderVersion = await api.getCurrentBlenderVersion() } catch { /* ignore */ }
+    } catch (e: any) {
+      blenderPathMsg = t('gui.settings.blender.pathError', { error: detailOf(e) })
+      blenderPathMsgType = 'error'
+    }
   }
 
   // 删除 Blender 版本：二次点击确认（唯一版本后端拒绝 + 前端不显示删除按钮）
@@ -381,10 +427,11 @@ async function loadTagGroups() {
     let step = t('gui.settings.steps.deployToken')
     try {
       // 选中已安装版本且与当前使用版本不同 → 保存时切换当前 Blender 版本
-      if (selectedVersion && isInstalled(selectedVersion) && selectedVersion !== currentBlenderVersion) {
+      if (selectedVersionDirty && selectedVersion && isInstalled(selectedVersion) && selectedVersion !== currentBlenderVersion) {
         step = t('gui.settings.steps.blenderVersion')
         await api.setCurrentBlenderVersion(selectedVersion)
         currentBlenderVersion = selectedVersion
+        selectedVersionDirty = false
         switched = true
       }
       step = t('gui.settings.steps.deployToken')
@@ -719,11 +766,24 @@ async function loadTagGroups() {
       <div class="section-title">Blender</div>
       <div class="field">
         <span class="hint">{t('gui.settings.blender.hint')}</span>
+        <div class="blender-path-row">
+          <span class="blender-path-label">{t('gui.settings.blender.currentPathLabel')}</span>
+          <span class="blender-path" title={blenderPath || t('gui.settings.blender.notSet')}>{blenderPath || t('gui.settings.blender.notSet')}</span>
+        </div>
+        <div class="dl-row">
+          <button onclick={() => void pickLocalBlender()} disabled={downloading || deleting}>{t('gui.settings.blender.pickLocal')}</button>
+          {#if blenderPath}
+            <button onclick={() => void clearBlenderPath()} disabled={downloading || deleting} title={t('gui.settings.blender.clearLocalTitle')}>{t('gui.settings.blender.clearLocal')}</button>
+          {/if}
+        </div>
+        {#if blenderPathMsg}
+          <span class="dl-status {blenderPathMsgType === 'error' ? 'error' : 'success'}">{blenderPathMsg}</span>
+        {/if}
         <div class="dl-row">
           {#if versionsLoading}
             <span class="versions-loading">{t('gui.settings.blender.detecting')}</span>
           {:else}
-            <select class="sd-select" bind:value={selectedVersion} disabled={downloading}>
+            <select class="sd-select" bind:value={selectedVersion} onchange={() => (selectedVersionDirty = true)} disabled={downloading}>
               {#if versions.length === 0}
                 <option value="" disabled>{t('gui.settings.blender.notDetected')}</option>
               {/if}
@@ -890,14 +950,20 @@ async function loadTagGroups() {
   .tip:hover .tip-bubble, .tip:focus-visible .tip-bubble { display: flex; }
   .dl-row { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
   .dl-row button { font-size: 12px; padding: 3px 12px; }
+  .blender-path-row { display: flex; align-items: baseline; gap: 8px; margin-top: 4px; min-width: 0; }
+  .blender-path-label { flex-shrink: 0; font-size: 10.5px; color: var(--text-dim); }
+  .blender-path {
+    flex: 1; min-width: 0; font-family: var(--mono, monospace); font-size: 10.5px;
+    color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
   .dl-row .del {
     background: color-mix(in srgb, var(--error) 12%, transparent);
     border: 1px solid color-mix(in srgb, var(--error) 40%, transparent);
     color: var(--error);
   }
   .dl-row .del.confirm {
-    background: var(--error);
-    border-color: var(--error);
+    background: var(--error-fill);
+    border-color: var(--error-fill);
     color: #fff;
     font-weight: 600;
   }

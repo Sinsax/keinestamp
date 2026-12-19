@@ -47,7 +47,7 @@
         "general": "通用"
       },
       "blender": {
-        "hint": "Keinestamp 自带独立 Blender，不影响系统已安装的版本，无插件冲突风险",
+        "hint": "Keinestamp 可使用自带/自动下载的独立 Blender（不影响系统安装），也可以选择本地已有的 Blender 可执行文件",
         "detecting": "检测版本列表中...",
         "notDetected": "未检测 — 点击「检测新版本」",
         "latestSuffix": " (最新)",
@@ -62,14 +62,23 @@
         "dlDownloading": "正在下载...",
         "dlDone": "下载完成 — 使用自带 Blender，无插件干扰 ✓",
         "dlDeleted": "已删除 Blender {version}",
-        "downloading": "下载中..."
+        "downloading": "下载中...",
+        "currentPathLabel": "当前 Blender 可执行文件",
+        "notSet": "未设置（需要预览时会使用应用内管理的 Blender）",
+        "pickLocal": "选择本地 Blender...",
+        "pickLocalTitle": "选择 Blender 可执行文件",
+        "pickLocalDone": "已设为使用本地 Blender",
+        "clearLocal": "清除路径",
+        "clearLocalTitle": "清除已配置的 Blender 路径（之后使用应用内管理的版本或自动下载）",
+        "clearLocalDone": "已清除 Blender 路径",
+        "pathError": "设置本地 Blender 失败：{error}"
       },
       "tags": {
         "sectionTitle": "流程与标签",
         "noProject": "先打开一个项目后再配置流程与标签（配置保存在项目内，仅对本项目生效）",
         "loading": "正在读取流程配置...",
         "retry": "重试",
-        "hint": "流程用于给记录归类，每个流程可维护常用标签；仅对当前项目生效，默认只有一个 Blender 流程。",
+        "hint": "全局流程与标签：作为所有项目的默认；单个项目可在时间线工具栏的标签按钮中单独修改。",
         "flowNamePlaceholder": "流程名称",
         "newFlowLabel": "新流程",
         "deleteFlow": "删除流程",
