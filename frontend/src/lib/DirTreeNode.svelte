@@ -79,8 +79,8 @@
     padding: 2px 6px 2px 2px;
     margin: 0 4px;
     white-space: nowrap;
-    border-radius: 4px;
-    transition: background 0.1s var(--ease);
+    border-radius: 6px;
+    transition: background-color 0.14s var(--ease);
   }
   .dtn:hover { background: var(--surface2); }
   .arr {
@@ -104,6 +104,7 @@
   }
   .nm {
     font-size: 12px;
+    font-weight: 400;
     overflow: hidden;
     text-overflow: ellipsis;
   }

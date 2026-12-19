@@ -140,6 +140,7 @@
     display: flex;
     flex-direction: column;
     overflow: hidden;
+    font-family: -apple-system, BlinkMacSystemFont, 'Noto Sans', 'Noto Sans CJK SC', 'Noto Sans SC', 'Source Han Sans CN', 'Segoe UI', 'Microsoft YaHei UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
   }
   .sidebar-count {
     margin-left: auto;
@@ -235,6 +236,7 @@
     box-shadow: var(--shadow-lg);
     padding: 4px;
     font-size: 12px;
+    font-family: -apple-system, BlinkMacSystemFont, 'Noto Sans', 'Noto Sans CJK SC', 'Noto Sans SC', 'Source Han Sans CN', 'Segoe UI', 'Microsoft YaHei UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
     animation: ctx-in 0.1s var(--ease);
   }
   @keyframes ctx-in {
@@ -259,4 +261,3 @@
     color: var(--accent);
   }
 </style>
-
