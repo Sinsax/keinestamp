@@ -6,9 +6,9 @@ use std::process::Command;
 
 /// Lore 最低/锁定版本（前置依赖；build.rs 捆绑与此一致）
 pub const LORE_MIN_VERSION: &str = "0.8.6";
-/// 平台默认 lore 路径（无 env/捆绑时兜底；Linux 走 PATH）
+/// 平台默认 lore 命令（无 env/捆绑时兜底；Windows 先找 %LOCALAPPDATA%\lore\bin\lore.exe）
 #[cfg(target_os = "windows")]
-pub const LORE_BIN: &str = "C:\\Users\\<user>\\AppData\\Local\\lore\\bin\\lore.exe";
+pub const LORE_BIN: &str = "lore.exe";
 #[cfg(not(target_os = "windows"))]
 pub const LORE_BIN: &str = "lore";
 pub const LORE_SERVER_URL: &str = "lore://127.0.0.1:41337";
@@ -55,6 +55,13 @@ pub fn lore_bin() -> String {
         };
         let p = dir.join(name);
         if p.exists() {
+            return p.to_string_lossy().into_owned();
+        }
+    }
+    #[cfg(target_os = "windows")]
+    if let Some(local) = std::env::var_os("LOCALAPPDATA") {
+        let p = PathBuf::from(local).join("lore").join("bin").join("lore.exe");
+        if p.is_file() {
             return p.to_string_lossy().into_owned();
         }
     }

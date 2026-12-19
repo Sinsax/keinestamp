@@ -55,7 +55,7 @@
 ## Task 0: 项目骨架初始化
 
 **Files:**
-- Create: `F:\Projects\Code\KeineStamp-lore\`（整目录）
+- Create: `F:\Projects\KeineStamp-lore\`（整目录）
 
 **Interfaces:**
 - Produces: 可编译的 Keinestamp v1 副本（后续任务在此改造）
@@ -63,20 +63,20 @@
 - [ ] **Step 1: 复制项目**
 
 ```powershell
-robocopy "F:\Projects\Code\KeineStamp" "F:\Projects\Code\KeineStamp-lore" /E /XD target .git node_modules .opencode .superpowers web-timeline /XF Cargo.lock
+robocopy "F:\Projects\KeineStamp" "F:\Projects\KeineStamp-lore" /E /XD target .git node_modules .opencode .superpowers web-timeline /XF Cargo.lock
 ```
 
 - [ ] **Step 2: 验证复制完整性**
 
 ```powershell
-cd F:\Projects\Code\KeineStamp-lore; cargo build 2>&1 | Select-Object -Last 3
+cd F:\Projects\KeineStamp-lore; cargo build 2>&1 | Select-Object -Last 3
 ```
 Expected: `Finished`（debug 即可）
 
 - [ ] **Step 3: 初始化 git 仓库并提交**
 
 ```powershell
-cd F:\Projects\Code\KeineStamp-lore
+cd F:\Projects\KeineStamp-lore
 git init; git add .; git commit -m "chore: fork Keinestamp v1 as v2 base"
 ```
 
@@ -93,10 +93,10 @@ git init; git add .; git commit -m "chore: fork Keinestamp v1 as v2 base"
 
 - [ ] **Step 1: 下载并安装 Lore CLI v0.8.6**
 
-从 GitHub releases 下载 `lore-v0.8.6-x86_64-pc-windows-msvc.zip`（连同 `loreserver` 与 `liblore`），解压到 `C:\Users\<user>\AppData\Local\lore\bin`。验证：
+从 GitHub releases 下载 `lore-v0.8.6-x86_64-pc-windows-msvc.zip`（连同 `loreserver` 与 `liblore`），解压到 `%LOCALAPPDATA%\lore\bin`。验证：
 
 ```powershell
-& "C:\Users\<user>\AppData\Local\lore\bin\lore.exe" --version
+& "$env:LOCALAPPDATA\lore\bin\lore.exe" --version
 ```
 Expected: 输出版本串（记录实际格式到速查表）
 
@@ -105,7 +105,7 @@ Expected: 输出版本串（记录实际格式到速查表）
 ```powershell
 # scripts/verify_lore.ps1 — 每节输出 PASS/FAIL，结果追加到 docs/lore-commands.md
 $ErrorActionPreference = "Stop"
-$lore = "C:\Users\<user>\AppData\Local\lore\bin\lore.exe"
+$lore = "$env:LOCALAPPDATA\lore\bin\lore.exe"
 $dir = Join-Path $env:TEMP "lore_verify_$PID"
 New-Item -ItemType Directory -Path $dir | Out-Null
 

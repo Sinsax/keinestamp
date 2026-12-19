@@ -1,7 +1,7 @@
 # Lore CLI v0.8.6 命令速查表（实测记录）
 
 > Task 1 验证门产物。**所有命令参数与输出解析以本表为准**，禁止凭空猜测。
-> 实测环境：`lore 0.8.6+373` / `loreserver 0.8.6`，安装于 `C:\Users\<user>\AppData\Local\lore\bin`。
+> 实测环境：`lore 0.8.6+373` / `loreserver 0.8.6`，安装于 `%LOCALAPPDATA%\lore\bin`。
 > 验证脚本：`scripts/verify_lore.ps1`（四轮实测汇总为最终版）。
 
 ## 0. 架构事实（验证门最重要结论）
