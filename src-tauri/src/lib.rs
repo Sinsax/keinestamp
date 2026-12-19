@@ -1079,12 +1079,24 @@ async fn compare_entries(
     handle.await.map_err(|e| e.to_string())?
 }
 
+#[derive(serde::Serialize)]
+struct ProjectTree {
+    files: Vec<String>,
+    empty_dirs: Vec<String>,
+}
+
 #[tauri::command]
-async fn get_tracked_files(path: String) -> Result<Vec<String>, String> {
-    // 全树递归 walk 可能耗时（大项目 + 每 10s 轮询）→ async 防主线程阻塞
+async fn get_project_tree(path: String) -> Result<ProjectTree, String> {
+    // 一次递归走目录，同时收集文件与空目录（旧实现两个命令各走一遍，轮询时 I/O 翻倍）
     let handle = tokio::task::spawn_blocking(move || {
         let t0 = std::time::Instant::now();
-        fn walk(dir: &Path, prefix: &str, files: &mut Vec<String>) -> std::io::Result<()> {
+        fn walk(
+            dir: &Path,
+            prefix: &str,
+            files: &mut Vec<String>,
+            empty_dirs: &mut Vec<String>,
+        ) -> std::io::Result<bool> {
+            let mut has_files = false;
             for entry in std::fs::read_dir(dir)? {
                 let entry = entry?;
                 let name = entry.file_name();
@@ -1103,71 +1115,33 @@ async fn get_tracked_files(path: String) -> Result<Vec<String>, String> {
                     format!("{}/{}", prefix, name)
                 };
                 if entry.file_type()?.is_dir() {
-                    walk(&entry.path(), &rel, files)?;
+                    has_files |= walk(&entry.path(), &rel, files, empty_dirs)?;
                 } else {
                     files.push(rel);
-                }
-            }
-            Ok(())
-        }
-        let p = PathBuf::from(&path);
-        let meta = read_meta(&p)?;
-        let mut files = vec![];
-        map_err(walk(&meta.project_root, "", &mut files).map_err(|e| anyhow::anyhow!("{}", e)))?;
-        let elapsed = t0.elapsed();
-        if elapsed.as_secs() >= 1 {
-            eprintln!("[debug] get_tracked_files slow: {}ms", elapsed.as_millis());
-        }
-        Ok(files)
-    });
-    handle.await.map_err(|e| e.to_string())?
-}
-
-#[tauri::command]
-async fn get_empty_dirs(path: String) -> Result<Vec<String>, String> {
-    // 空目录在文件树不显示（get_tracked_files 只列文件）→ 单独返回"无文件后代"的目录
-    // （带尾斜杠，沿用 lore 目录行惯例 `out/`），前端并入 DirTree 渲染为文件夹节点
-    let handle = tokio::task::spawn_blocking(move || {
-        let t0 = std::time::Instant::now();
-        // 返回该子树内是否有文件（含后代）；无 → 本目录为"空"目录，push 入 out
-        fn walk(dir: &Path, prefix: &str, out: &mut Vec<String>) -> std::io::Result<bool> {
-            let mut has_files = false;
-            for entry in std::fs::read_dir(dir)? {
-                let entry = entry?;
-                let name = entry.file_name();
-                let name = name.to_string_lossy();
-                if name.starts_with('.')
-                    || name == "node_modules"
-                    || name == "target"
-                    || name == "web"
-                {
-                    continue;
-                }
-                let rel = if prefix.is_empty() {
-                    name.to_string()
-                } else {
-                    format!("{}/{}", prefix, name)
-                };
-                if entry.file_type()?.is_dir() {
-                    has_files |= walk(&entry.path(), &rel, out)?;
-                } else {
                     has_files = true;
                 }
             }
             if !has_files && !prefix.is_empty() {
-                out.push(format!("{}/", prefix));
+                empty_dirs.push(format!("{}/", prefix));
             }
             Ok(has_files)
         }
         let p = PathBuf::from(&path);
         let meta = read_meta(&p)?;
-        let mut out = vec![];
-        map_err(walk(&meta.project_root, "", &mut out).map_err(|e| anyhow::anyhow!("{}", e)))?;
+        let mut files = Vec::new();
+        let mut empty_dirs = Vec::new();
+        map_err(
+            walk(&meta.project_root, "", &mut files, &mut empty_dirs)
+                .map_err(|e| anyhow::anyhow!("{}", e)),
+        )?;
+        // 稳定顺序：前端可直接逐项比较，内容不变时不触发重渲染
+        files.sort();
+        empty_dirs.sort();
         let elapsed = t0.elapsed();
         if elapsed.as_secs() >= 1 {
-            eprintln!("[debug] get_empty_dirs slow: {}ms", elapsed.as_millis());
+            eprintln!("[debug] get_project_tree slow: {}ms", elapsed.as_millis());
         }
-        Ok(out)
+        Ok(ProjectTree { files, empty_dirs })
     });
     handle.await.map_err(|e| e.to_string())?
 }
@@ -1941,8 +1915,7 @@ pub fn run() {
             set_entry_preview,
             set_entry_preview_file,
             get_project_log,
-            get_tracked_files,
-            get_empty_dirs,
+            get_project_tree,
             discard_file,
             download_blender,
             refresh_blender_versions,

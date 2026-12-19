@@ -46,7 +46,8 @@ interface BlenderDownloadProgress {
   let activePath = $state('')
   let autoRestoreProject = $state(false)
   let projectType = $state<ProjectType | null>(null)
-  let entries = $state<TimelineEntry[]>([])
+  // 大型只读数据用 raw state：避免 Svelte 深代理成千上万个文件路径；更新时整体替换
+  let entries = $state.raw<TimelineEntry[]>([])
   let selectedEntryId = $state('')
   let statusOutput = $state('')
   let statusError = $state(false)
@@ -56,13 +57,16 @@ interface BlenderDownloadProgress {
   let statusPollInFlight = false
   // 最新一次请求胜出：慢的旧响应不得覆盖新响应
   let statusReqSeq = 0
-  let trackedFiles = $state<string[]>([])
-  let emptyDirs = $state<string[]>([])
+  let trackedFiles = $state.raw<string[]>([])
+  let emptyDirs = $state.raw<string[]>([])
+  let treeReqSeq = 0
+  let lastTreeRefresh = 0
   let statusText = $state('Ready')
   let toastId = $state(0)
   let toasts = $state<{ id: number; msg: string; type: string }[]>([])
   let showCommit = $state(false)
   let showSettings = $state(false)
+  let showProjectTags = $state(false)
   let showCloseAsk = $state(false)
   let pendingRemove = $state<string | null>(null)
   let pendingExport = $state<{ parentDir: string; defaultName: string; entryId: string } | null>(null)
@@ -74,7 +78,7 @@ interface BlenderDownloadProgress {
   let commitSelection = $state<string[] | null>(null)
   // 预览标记：变更面板右键可预览文件标记；记录时只对这些文件生成预览（记录完成后清空）
   let previewMarked = $state<Set<string>>(new Set())
-  let tagGroups = $state<api.TagGroup[]>([])
+  let tagGroups = $state.raw<api.TagGroup[]>([])
 
   function togglePreviewMark(path: string) {
     const next = new Set(previewMarked)
@@ -86,7 +90,7 @@ interface BlenderDownloadProgress {
   const hasPreviewMarked = $derived(
     [...previewMarked].some((f) => isPreviewable(f) && (commitSelection === null || commitSelection.includes(f)))
   )
-  let rollbackState = $state<RollbackState>({ rollback_point: null, head_matches: false, deleted_files: [], change_files: [], modified_files: [], restore_modified_files: [] })
+  let rollbackState = $state.raw<RollbackState>({ rollback_point: null, head_matches: false, deleted_files: [], change_files: [], modified_files: [], restore_modified_files: [] })
   // 回退版本改动标注：change_files（回退改动，可勾选）+ deleted_files（回退删除，只读）
 const rollbackChangeFiles = $derived(rollbackState.change_files)
 const rollbackDeletedFiles = $derived(rollbackState.deleted_files)
@@ -234,50 +238,66 @@ const rollbackModifiedFiles = $derived(rollbackState.modified_files)
     }
   }
 
-  async function loadTrackedFiles(path: string) {
-    if (projectType !== 'initialized') {
-      trackedFiles = []
-      emptyDirs = []
-      return
-    }
-    // 并行获取文件 + 空目录、一次性更新：避免分次到达导致文件树折叠状态竞态
-    // （先到的一批触发全折叠后，晚到的空目录链会保持展开）。
-    // 两个命令仍独立容错：get_empty_dirs 失败只清空 emptyDirs——
-    // trackedFiles 是变更面板灰显忽略文件的数据源，不能连坐清空
-    const [filesRes, dirsRes] = await Promise.all([
-      api.getTrackedFiles(path).then((files) => ({ ok: true as const, files })).catch(() => ({ ok: false as const, files: [] as string[] })),
-      api.getEmptyDirs(path).then((dirs) => ({ ok: true as const, dirs })).catch(() => ({ ok: false as const, dirs: [] as string[] })),
-    ])
-    if (path !== activePath) return
-    trackedFiles = filesRes.ok ? filesRes.files : []
-    emptyDirs = dirsRes.ok ? dirsRes.dirs : []
+  function sameStrings(a: string[], b: string[]): boolean {
+    return a.length === b.length && a.every((v, i) => v === b[i])
   }
 
-  async function refreshStatus() {
-    if (projectType !== 'initialized') return
+  async function loadTrackedFiles(path: string) {
+    if (projectType !== 'initialized') {
+      if (trackedFiles.length) trackedFiles = []
+      if (emptyDirs.length) emptyDirs = []
+      return
+    }
+    // 后端一次遍历同时返回文件与空目录（旧实现两次独立 walk）；稳定排序后逐项比较，
+    // 内容未变时不替换数组引用，避免整棵文件树每 10 秒无谓重渲染。
+    const req = ++treeReqSeq
+    lastTreeRefresh = performance.now()
+    try {
+      const tree = await api.getProjectTree(path)
+      if (path !== activePath || req !== treeReqSeq) return
+      if (!sameStrings(trackedFiles, tree.files)) trackedFiles = tree.files
+      if (!sameStrings(emptyDirs, tree.empty_dirs)) emptyDirs = tree.empty_dirs
+    } catch (e) {
+      // 保留旧列表而不是清空：一次扫描瞬态失败不应让文件树突然消失
+      console.error('[loadTrackedFiles] error:', e)
+    }
+  }
+
+  async function refreshStatus(): Promise<boolean> {
+    if (projectType !== 'initialized') return false
     const path = activePath
     const req = ++statusReqSeq
     try {
       const s = await api.status(path)
-      if (path !== activePath || req !== statusReqSeq) return
-      statusOutput = s.output
-      statusError = false
-      statusErrorMsg = ''
+      if (path !== activePath || req !== statusReqSeq) return false
+      const changed = s.output !== statusOutput || statusError
+      if (changed) {
+        statusOutput = s.output
+        statusError = false
+        statusErrorMsg = ''
+      }
+      return changed
     } catch (e: any) {
       if (path === activePath && req === statusReqSeq) {
-        statusOutput = ''
-        statusError = true
-        statusErrorMsg = String(e)
+        const msg = String(e)
+        const changed = statusOutput !== '' || !statusError || statusErrorMsg !== msg
+        if (changed) {
+          statusOutput = ''
+          statusError = true
+          statusErrorMsg = msg
+        }
         console.error('[refreshStatus] error:', e)
+        return changed
       }
+      return false
     }
   }
 
-  async function pollStatus() {
-    if (statusPollInFlight) return
+  async function pollStatus(): Promise<boolean> {
+    if (statusPollInFlight) return false
     statusPollInFlight = true
     try {
-      await refreshStatus()
+      return await refreshStatus()
     } finally {
       statusPollInFlight = false
     }
@@ -697,7 +717,17 @@ const rollbackModifiedFiles = $derived(rollbackState.modified_files)
       const st = await api.getRollbackState(path)
       // 切项目后旧项目的响应不能覆盖新项目状态（否则横幅/恢复按钮会在错误项目上出现）
       if (path !== activePath) return
-      rollbackState = st
+      // 内容相同不替换引用：否则每 10 秒都会驱动 StatusPanel/时间线重渲染
+      if (
+        rollbackState.rollback_point !== st.rollback_point
+        || rollbackState.head_matches !== st.head_matches
+        || !sameStrings(rollbackState.deleted_files, st.deleted_files)
+        || !sameStrings(rollbackState.change_files, st.change_files)
+        || !sameStrings(rollbackState.modified_files, st.modified_files)
+        || !sameStrings(rollbackState.restore_modified_files, st.restore_modified_files)
+      ) {
+        rollbackState = st
+      }
     } catch (e: any) {
       if (path !== activePath) return
       console.error('[rollbackState] error:', e)
@@ -997,18 +1027,24 @@ const rollbackModifiedFiles = $derived(rollbackState.modified_files)
         pushToast(t('gui.app.toast.blenderDownloadFailed'), 'error')
       }
     })
-    const refreshProjectPoll = () => {
-      if (activePath && projectType === 'initialized') {
-        pollStatus()
-        loadTrackedFiles(activePath)
-        refreshRollbackState()
+    const refreshProjectPoll = async (fromFocus = false) => {
+      if (!activePath || projectType !== 'initialized') return
+      const path = activePath
+      const now = performance.now()
+      // 文件树全量遍历：状态变化时立即刷新；定时轮询最多 30 秒一次，聚焦最多 5 秒一次
+      const treeDue = now - lastTreeRefresh >= (fromFocus ? 5000 : 30000)
+      if (treeDue) void loadTrackedFiles(path)
+      const statusChanged = await pollStatus()
+      if (statusChanged && path === activePath) {
+        void loadTrackedFiles(path)
       }
+      void refreshRollbackState()
     }
     // 不再因 document.hidden 跳过轮询：用户在资源管理器删除文件时窗口往往在后台，
     // 若暂停轮询，变更区会长时间不更新。用 pollStatus 去重防叠加即可。
-    const timer = setInterval(refreshProjectPoll, 10000)
+    const timer = setInterval(() => { void refreshProjectPoll(false) }, 10000)
     const refreshWhenVisible = () => {
-      if (!document.hidden) refreshProjectPoll()
+      if (!document.hidden) void refreshProjectPoll(true)
     }
     window.addEventListener('focus', refreshWhenVisible)
     document.addEventListener('visibilitychange', refreshWhenVisible)

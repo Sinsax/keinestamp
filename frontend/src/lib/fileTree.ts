@@ -21,28 +21,32 @@ function sortTree(nodes: FileTreeNode[]) {
 export function buildFileTree(paths: string[], dirs?: Iterable<string>): FileTreeNode[] {
   const dirSet = new Set(dirs ?? [])
   const root: FileTreeNode[] = []
+  // 用 Map 按完整路径定位节点：旧实现每层都对 children 线性 find，大文件树是 O(n²)
+  const nodesByPath = new Map<string, FileTreeNode>()
 
   for (const fullPath of paths) {
     const normalized = fullPath.replace(/\\/g, '/')
     const parts = normalized.split('/').filter(Boolean)
     let current = root
+    let parentPath = ''
 
-    for (let i = 0; i < parts.length; i++) {
-      const part = parts[i]
-      let node = current.find((n) => n.name === part)
+    for (const part of parts) {
+      const nodePath = parentPath ? `${parentPath}/${part}` : part
+      let node = nodesByPath.get(nodePath)
 
       if (!node) {
-        const nodePath = parts.slice(0, i + 1).join('/')
         node = {
           name: part,
           path: nodePath,
           isDir: dirSet.has(nodePath),
           children: [],
         }
+        nodesByPath.set(nodePath, node)
         current.push(node)
       }
 
       current = node.children
+      parentPath = nodePath
     }
   }
 

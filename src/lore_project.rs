@@ -30,7 +30,9 @@ impl Drop for RollbackOpGuard {
 }
 
 pub fn changed_files(project_root: &Path, hidden: &[String]) -> Result<Vec<LoreStatusLine>> {
-    let mut lines: Vec<LoreStatusLine> = lore_backend::status_lines(project_root)?
+    // 从同一份 status 输出里取 HEAD 签名，D 行校验不再额外 spawn `status --revision-only`
+    let (head, raw_lines) = lore_backend::status_with_revision(project_root)?;
+    let mut lines: Vec<LoreStatusLine> = raw_lines
         .into_iter()
         .filter(|f| !crate::hidden::is_hidden(&f.path, hidden))
         // 目录行（`A out/`）需过滤：lore 把目录作为一等条目，空目录/未跟踪目录都会出
@@ -41,7 +43,7 @@ pub fn changed_files(project_root: &Path, hidden: &[String]) -> Result<Vec<LoreS
     // 防御：Lore 个别场景可能把未跟踪内容（如未跟踪目录）的删除报成 D。
     // 只有当前 HEAD 树中真实存在的路径才算“已删除”；不在树中的删除应静默消失。
     if lines.iter().any(|f| f.state == LoreState::Deleted) {
-        if let Ok(head) = lore_backend::current_revision(project_root) {
+        if let Some(head) = head {
             if head.is_empty() || head.chars().all(|c| c == '0') {
                 // 空仓库（尚无提交）没有 HEAD 树 → 任何 D 都是幻影（2026-10 复核 P2）
                 lines.retain(|f| f.state != LoreState::Deleted);
@@ -3188,4 +3190,3 @@ mod tests {
         );
     }
 }
-

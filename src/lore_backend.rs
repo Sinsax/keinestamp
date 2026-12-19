@@ -1035,8 +1035,24 @@ pub fn export_files(project_root: &Path, revision: &str, dest: &Path) -> Result<
 }
 
 pub fn status_lines(project_root: &Path) -> Result<Vec<LoreStatusLine>> {
+    Ok(status_with_revision(project_root)?.1)
+}
+
+/// 一次 `lore status --scan` 同时返回当前 HEAD 签名（输出头 `On branch ... -> <sig>`）与变更行。
+/// 供 `changed_files` 处理 D 行时复用，避免再额外 spawn 一次 `status --revision-only`。
+pub fn status_with_revision(
+    project_root: &Path,
+) -> Result<(Option<String>, Vec<LoreStatusLine>)> {
     let out = run_lore(project_root, &["status", "--scan"])?;
-    Ok(parse_status(&out))
+    let rev = out.lines().find_map(|line| {
+        let t = line.trim();
+        if t.starts_with("On branch") {
+            t.split("-> ").nth(1).map(|s| s.trim().to_string())
+        } else {
+            None
+        }
+    });
+    Ok((rev, parse_status(&out)))
 }
 
 /// 当前分支 latest revision 签名（status 头行 "On branch main revision N -> <sig>"）

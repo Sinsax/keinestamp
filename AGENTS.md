@@ -73,7 +73,7 @@ Build order (crate): config → detect → init → lore_backend → lore_projec
 - **revision 定位**：必须用签名（完整或前缀 hash），数字 N 不被接受；数字→签名用 `lore revision find number N`
 - **metadata**：用户提交 `kind=user`；tag/milestone/message 语义以 revision metadata 为准；timeline.json 仅展示缓存（web 部署用，可重建）
 - **隐藏/忽略机制**（替代 gitignore/skip-worktree）：
-  - 用户自定义忽略（文件/格式/目录）→ **项目级 `.loreignore`**（Lore 原生过滤 status/stage；规则随仓库历史，与 gitignore 同语义；文件须无 BOM）；**被忽略文件在变更面板/文件树仍显示**（灰色 + 「已忽略」标记，可右键取消忽略——`get_tracked_files` walk 不过滤 loreignore，StatusPanel `visibleFiles` 对规则匹配文件灰显加入）
+  - 用户自定义忽略（文件/格式/目录）→ **项目级 `.loreignore`**（Lore 原生过滤 status/stage；规则随仓库历史，与 gitignore 同语义；文件须无 BOM）；**被忽略文件在变更面板/文件树仍显示**（灰色 + 「已忽略」标记，可右键取消忽略——`get_project_tree` walk 不过滤 loreignore，StatusPanel `visibleFiles` 对规则匹配文件灰显加入）
   - **程序私有目录 `.keinestamp/` 整体隔离**（2026-08-12 定稿）：`ensure_loreignore` 预设写入 `.keinestamp/`（lore 原生完全忽略——status/stage/branch reset 校验全不碰；程序只追踪项目内容）。web 产物（html_gen/timeline.json/previews_glb）由磁盘生成、部署 zip 上传，**不入库**（`commit_web` 已删除）；web 版本号 = `.keinestamp/web-version` 本地计数器（`web_revision_count`/`bump_web_version`，产物重建时自增，push.rs X-Web-Count 与 get_deploy_status 读它）；`load_hidden` 的 `.keinestamp/` 前缀过滤保留作双保险（用户删掉 loreignore 行时仍隐藏）
   - 回退/恢复相关：`revision_changes` 过滤 `.keinestamp/` 前缀 + `.loreignore`（程序产物不检出；旧项目历史含 web 提交时防御，实测旧测试项目记录回退正常）；**branch reset 前 `reset_loreignore_to`**（`file reset --revision <目标> .loreignore`——自动记录文件 hidden 过滤看不到 dirty，但 lore 校验其内容）
   - **web 只显示主线**：html_gen 模板 JS 渲染过滤 `superseded`（`mainline = entries.filter(e => !e.superseded)`）；timeline.json 数据保留 superseded（GUI 折叠区/回退需要）；serve 静态托管 html_gen 产物（无需另改）
@@ -184,7 +184,7 @@ cd src-tauri; cargo build         # Backend only
 | `add_to_gitignore` / `add_skip_worktree` / `remove_ignore` | `()` | 均为隐藏列表读写（add=添加路径，remove=移除；命令名保留） |
 | `delete_entry` | `()` | timeline.json 删条目（不删 revision）+ 重建页面 + bump_web_version |
 | `set_entry_milestone` | `()` | 写 timeline.json milestone 字段（revision metadata 回写不可行，实测 `metadata set --revision` 报错）+ 重建页面 + bump_web_version |
-| `get_tracked_files` | `String[]` | walks dir（skips hidden/node_modules/target/web） |
+| `get_project_tree` | `{files, empty_dirs}` | 单次 walk 目录（skips hidden/node_modules/target/web，稳定排序；每 10s 轮询与聚焦时按状态/节流刷新） |
 | `get_file_diff` | `String` | `lore file diff --source <父> --target <rev>` |
 | `get_about_info` | `AboutInfo` | 设置 → 关于：版本 / 平台 / Lore 运行时 / 程序与配置目录（本地读取；lore 检测的 spawn 放 spawn_blocking） |
 | `check_app_update` | `UpdateInfo` | 设置 → 关于：GitHub Releases 检查更新（API → releases/latest 跳转兜底；离线/限流返回 `unknown`，不抛错） |

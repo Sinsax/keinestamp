@@ -159,12 +159,14 @@ export async function removeIgnore(projectRoot: string, entry: string): Promise<
   return invoke<void>('remove_ignore', { projectRoot, entry })
 }
 
-export async function getTrackedFiles(path: string): Promise<string[]> {
-  return invoke<string[]>('get_tracked_files', { path })
+export interface ProjectTree {
+  files: string[]
+  empty_dirs: string[]
 }
 
-export async function getEmptyDirs(path: string): Promise<string[]> {
-  return invoke<string[]>('get_empty_dirs', { path })
+/** 一次遍历同时返回项目文件列表与空目录列表（后端稳定排序） */
+export async function getProjectTree(path: string): Promise<ProjectTree> {
+  return invoke<ProjectTree>('get_project_tree', { path })
 }
 
 export async function discardFile(path: string, file: string): Promise<void> {
@@ -346,4 +348,3 @@ export async function getAboutInfo(): Promise<AboutInfo> {
 export async function checkAppUpdate(): Promise<UpdateInfo> {
   return invoke<UpdateInfo>('check_app_update')
 }
-
