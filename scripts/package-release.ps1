@@ -17,7 +17,7 @@
 
 .EXAMPLE
   powershell -File scripts/package-release.ps1
-  powershell -File scripts/package-release.ps1 -Version 0.5.3 -Platform linux-x64
+  powershell -File scripts/package-release.ps1 -Version 0.5.4 -Platform linux-x64
 #>
 param(
     [string]$Version = '',

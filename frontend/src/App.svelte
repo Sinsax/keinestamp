@@ -135,6 +135,20 @@ const rollbackModifiedFiles = $derived(rollbackState.modified_files)
     localStorage.setItem('keinestamp_theme', theme)
   })
 
+  // 只给「直接含文字节点」的元素加 color 过渡：全元素过渡 color 时 Chromium 每帧重绘所有字形，
+  // 大项目下掉到 ~15fps；只过渡 272 个含文字元素实测 60fps，文字与底色仍同步渐变。
+  function markThemeText(root: HTMLElement) {
+    for (const old of root.querySelectorAll('.theme-text-fade')) old.classList.remove('theme-text-fade')
+    for (const el of root.querySelectorAll<Element>('*')) {
+      for (const node of el.childNodes) {
+        if (node.nodeType === 3 && node.textContent?.trim()) {
+          el.classList.add('theme-text-fade')
+          break
+        }
+      }
+    }
+  }
+
   // 日夜切换：全局颜色平滑过渡 + 从按钮位置扩散的柔光涟漪。
   // 不用 View Transitions：WebKitGTK 下快照层会闪一下/裁切异常，普通 CSS 过渡最稳。
   function toggleTheme(x?: number, y?: number) {
@@ -149,9 +163,13 @@ const rollbackModifiedFiles = $derived(rollbackState.modified_files)
     }
     const ox = x ?? window.innerWidth - 28
     const oy = y ?? 20
+    markThemeText(root)
     root.classList.add('theme-fade')
     window.clearTimeout(themeFadeTimer)
-    themeFadeTimer = window.setTimeout(() => root.classList.remove('theme-fade'), 480)
+    themeFadeTimer = window.setTimeout(() => {
+      root.classList.remove('theme-fade')
+      for (const old of root.querySelectorAll('.theme-text-fade')) old.classList.remove('theme-text-fade')
+    }, 480)
     theme = next
     root.dataset.theme = next
     localStorage.setItem('keinestamp_theme', next)

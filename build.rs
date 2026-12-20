@@ -225,9 +225,15 @@ fn ensure_executable(path: &Path) {
 fn ensure_executable(_path: &Path) {}
 
 fn emit_env(out_dir: &Path) {
+    // 不把构建机的绝对目录写进二进制：out_dir 位于包根下时用相对路径（测试以包根为 cwd）。
+    let emitted = std::env::var_os("CARGO_MANIFEST_DIR")
+        .map(PathBuf::from)
+        .and_then(|manifest| out_dir.strip_prefix(&manifest).ok())
+        .map(|rel| rel.to_path_buf())
+        .unwrap_or_else(|| out_dir.to_path_buf());
     println!(
         "cargo:rustc-env=KEINESTAMP_BUNDLED_LORE_DIR={}",
-        out_dir.display()
+        emitted.display()
     );
 }
 

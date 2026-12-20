@@ -369,16 +369,27 @@ input:disabled { background: var(--surface2); cursor: not-allowed; }
 }
 
 /* ---- 日夜切换过渡（App.svelte 的 toggleTheme 驱动） ---- */
-/* 全局颜色平滑过渡（只持续约 0.5s，不常驻） */
+/* 底色/边框/阴影在所有元素上过渡开销很低；文字 color 若也给全元素，Chromium 每帧要重绘
+   所有字形，大项目下会掉到 ~15fps。toggleTheme 只给直接含文字的元素挂 .theme-text-fade，
+   文字与底色仍然同步渐变，双端都保持流畅。 */
 html.theme-fade,
 html.theme-fade *,
 html.theme-fade *::before,
 html.theme-fade *::after {
-  transition: background-color 0.44s var(--ease), color 0.44s var(--ease),
-    border-color 0.44s var(--ease), fill 0.44s var(--ease), stroke 0.44s var(--ease),
+  transition: background-color 0.44s var(--ease), border-color 0.44s var(--ease),
+    fill 0.44s var(--ease), stroke 0.44s var(--ease),
     box-shadow 0.44s var(--ease), outline-color 0.44s var(--ease) !important;
 }
-/* 从主题按钮扩散的细环（扁平设计：无模糊、无渐变） */
+html.theme-fade .theme-text-fade {
+  transition: background-color 0.44s var(--ease), border-color 0.44s var(--ease),
+    fill 0.44s var(--ease), stroke 0.44s var(--ease),
+    box-shadow 0.44s var(--ease), outline-color 0.44s var(--ease),
+    color 0.44s var(--ease) !important;
+}
+/* 从主题按钮扩散的柔化红晕。
+   用 14×14 的环形透明位图做 mask，再经 transform 放大：Chromium 与 WebKit 都走位图插值，
+   两端都得到 Linux 上那种柔边观感。不要改用 filter: blur —— Chromium 会把模糊半径随
+   scale 一起放大、WebKit 不会，两端结果不同。颜色仍跟随当前主题的 --theme-ripple。 */
 .theme-ripple {
   position: fixed;
   left: var(--rx);
@@ -388,8 +399,13 @@ html.theme-fade *::after {
   width: 14px;
   height: 14px;
   margin: -7px 0 0 -7px;
-  border-radius: 50%;
-  border: 1.5px solid var(--theme-ripple);
+  background-color: var(--theme-ripple);
+  -webkit-mask-image: url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAA4AAAAOCAYAAAAfSC3RAAABD0lEQVR4AYySPU4CURSF30ziNogFcTq3YaKwC2nG0qiFtYloLKXBXYAmbkOrIRTGZWgxfF+4/ExIYMj9wnn3njN38iBPW5+6rjvwCN/wF6iH6M6WNa2DDC4ZzOEOfuA5UN+i5+FBpmUwGmM6n1BkWdaH+6BvD5yNw5tyhK8wYjDFaGCGbhT9GfiAKYORGV/1isMRXMOh0qO3NHiO2207m+g3iq163HphsGD6BW1Lb2GwbaDhM1jROYW2pbcy+E6ix02d8L23wtPD9GHQn+KfwwscKj16X3Nu6hd3CW6dxFM5bsoeTOi4rTTjxoR4ozmAM6g0wUNgwHtwNgjv8i+HeRXuop/gGG4C9RDdXYXQaQEAAP//xpwO7gAAAAZJREFUAwD1oXzs9VYiBQAAAABJRU5ErkJggg==");
+  -webkit-mask-repeat: no-repeat;
+  -webkit-mask-size: 100% 100%;
+  mask-image: url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAA4AAAAOCAYAAAAfSC3RAAABD0lEQVR4AYySPU4CURSF30ziNogFcTq3YaKwC2nG0qiFtYloLKXBXYAmbkOrIRTGZWgxfF+4/ExIYMj9wnn3njN38iBPW5+6rjvwCN/wF6iH6M6WNa2DDC4ZzOEOfuA5UN+i5+FBpmUwGmM6n1BkWdaH+6BvD5yNw5tyhK8wYjDFaGCGbhT9GfiAKYORGV/1isMRXMOh0qO3NHiO2207m+g3iq163HphsGD6BW1Lb2GwbaDhM1jROYW2pbcy+E6ix02d8L23wtPD9GHQn+KfwwscKj16X3Nu6hd3CW6dxFM5bsoeTOi4rTTjxoR4ozmAM6g0wUNgwHtwNgjv8i+HeRXuop/gGG4C9RDdXYXQaQEAAP//xpwO7gAAAAZJREFUAwD1oXzs9VYiBQAAAABJRU5ErkJggg==");
+  mask-repeat: no-repeat;
+  mask-size: 100% 100%;
   will-change: transform, opacity;
   animation: theme-ripple 0.58s var(--ease-out) both;
 }
