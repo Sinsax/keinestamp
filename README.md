@@ -47,15 +47,32 @@ backup and web deployment are opt-in.
   themes, mobile-friendly
 - **Blender version management**: list official versions, install, switch the active one
 
-## Quick start (Windows)
+## Quick start
+
+### Windows
 
 | Option | Description |
 |---|---|
-| Installer | Download `Keinestamp_0.5.2_x64-setup.exe` and install |
-| Portable | Download `Keinestamp-0.5.2-windows-x64-portable.zip`, extract anywhere, run `Keinestamp.exe` |
+| Installer | Download `Keinestamp_0.5.4_windows-x64-setup.exe` and install |
+| Portable | Download `Keinestamp_0.5.4_windows-x64_portable.zip`, extract anywhere, run `Keinestamp.exe` |
 
-> Portable = `Keinestamp.exe` + a sibling `lore-bin/` folder (`lore.exe`, `loreserver.exe`,
-> `LICENSE`). The bundled Lore version is verified at startup and must be `0.8.6`.
+### Linux (x64)
+
+| Option | Description |
+|---|---|
+| Debian / Ubuntu | `sudo apt install ./Keinestamp_0.5.4_linux-x64.deb` |
+| Fedora / RHEL | `sudo dnf install ./Keinestamp_0.5.4_linux-x64.rpm` |
+| Arch Linux | `sudo pacman -U ./Keinestamp_0.5.4_linux-x64.pkg.tar.zst` |
+| AppImage | `chmod +x Keinestamp_0.5.4_linux-x64.AppImage && ./Keinestamp_0.5.4_linux-x64.AppImage` |
+| Portable | Download `Keinestamp_0.5.4_linux-x64_portable.tar.gz`, extract anywhere, run `./Keinestamp` |
+
+The desktop packages declare their runtime dependencies (WebKitGTK 4.1, GTK 3,
+libayatana-appindicator); the AppImage bundles them. For servers without a desktop, use the CLI
+package `Keinestamp_0.5.4_linux-x64_cli.tar.gz` (extract and run `./keinestamp`; keep
+`lore-bin/` beside it).
+
+> Portable = `Keinestamp.exe` / `Keinestamp` + a sibling `lore-bin/` folder (`lore`,
+> `loreserver`, `LICENSE`). The bundled Lore version is verified at startup and must be `0.8.6`.
 
 1. Launch, click “+ New project” and pick a project directory (a Blender project, or any directory
    you want versioned)
@@ -105,15 +122,21 @@ an optional built-in loreserver. See the **[server deployment guide](docs/server
 
 ## Building from source
 
-Prerequisites: Windows 10/11, Rust 1.85+ (Edition 2024), Node.js 20+, npm.
+Prerequisites: Windows 10/11 or Linux (x64), Rust 1.85+ (Edition 2024), Node.js 20+, npm.
+On Linux also install the WebKitGTK 4.1 and GTK 3 development packages. Tauri downloads its
+AppImage tooling automatically; packaging the Arch package needs `makepkg` / `fakeroot`.
 The build script downloads and verifies Lore 0.8.6 into `src-tauri/resources/lore-bin/`
 (for offline / China-network builds see [AGENTS.md](AGENTS.md), Chinese).
 
 ```powershell
 cd frontend; npm install
-cd src-tauri; cargo tauri build     # installers go to src-tauri/target/release/bundle/
-cargo build --release               # CLI: target/release/keinestamp.exe
+cd ..
+cargo tauri build     # run from the repo root; bundle output goes to src-tauri/target/release/bundle/
+cargo build --release # CLI: target/release/keinestamp.exe (Linux: target/release/keinestamp)
 ```
+
+Package the release artifacts with `scripts/package-release.ps1` (Windows) or
+`scripts/package-release.sh` (Linux) after the builds above.
 
 ## Architecture
 

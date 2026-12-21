@@ -29,6 +29,13 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "publisher": "Keinestamp",
+    "homepage": "https://github.com/Sinsax/keinestamp",
+    "copyright": "Copyright (c) 2026 Keinestamp",
+    "license": "MIT",
+    "category": "DeveloperTool",
+    "shortDescription": "Progress board for binary-heavy projects (Blender-first)",
+    "longDescription": "Local-first record, timeline, rollback, backup and web deployment for binary-heavy projects such as Blender scenes, textures, videos and game assets. Backed by Epic Games Lore 0.8.6 chunk-deduplicated storage.",
     "resources": [
       "resources/lore-bin/*"
     ],
@@ -36,7 +43,6 @@
       "icons/32x32.png",
       "icons/128x128.png",
       "icons/128x128@2x.png",
-      "icons/icon.icns",
       "icons/icon.ico"
     ]
   }

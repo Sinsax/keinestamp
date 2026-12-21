@@ -14,6 +14,9 @@
 - **Linux 适配**：为解压/复制的 lore、loreserver 补执行权限，并按 Cargo 新版 OUT_DIR 布局定位 profile 目录；
   Linux 标题栏改用 `data-tauri-drag-region` 并开放 `start-dragging` 权限；打开/复制文件路径统一正斜杠，
   Blender 已安装版本按版本号排序，测试路径跨平台化
+- **Linux 发行包**：补充 x64 Linux 安装包（deb / rpm / pacman / AppImage）、GUI 便携包与 CLI 包
+  （`scripts/package-release.sh` 统一打包并生成 `SHA256SUMS.txt`）；补全包信息
+  （维护者、首页、MIT 许可、描述与分类）
 
 ### 变更
 

@@ -35,14 +35,30 @@ GUI（Tauri 2 + Svelte 5）与 CLI 共用同一套后端逻辑，纯本地离线
 - **网页时间线**：多租户 `serve` 一键部署到自建服务器；令牌登录、深浅主题、移动端可用
 - **Blender 版本管理**：列出官方版本、下载安装、切换当前使用版本
 
-## 快速开始（Windows）
+## 快速开始
+
+### Windows
 
 | 方式 | 说明 |
 |---|---|
-| 安装包 | 下载 `Keinestamp_0.5.2_x64-setup.exe` 安装 |
-| 便携版 | 下载 `Keinestamp-0.5.2-windows-x64-portable.zip`，解压到任意目录运行 `Keinestamp.exe` |
+| 安装包 | 下载 `Keinestamp_0.5.4_windows-x64-setup.exe` 安装 |
+| 便携版 | 下载 `Keinestamp_0.5.4_windows-x64_portable.zip`，解压到任意目录运行 `Keinestamp.exe` |
 
-> 便携版 = `Keinestamp.exe` + 同目录 `lore-bin/`（`lore.exe`、`loreserver.exe`、`LICENSE`）。
+### Linux（x64）
+
+| 方式 | 说明 |
+|---|---|
+| Debian / Ubuntu | `sudo apt install ./Keinestamp_0.5.4_linux-x64.deb` |
+| Fedora / RHEL | `sudo dnf install ./Keinestamp_0.5.4_linux-x64.rpm` |
+| Arch Linux | `sudo pacman -U ./Keinestamp_0.5.4_linux-x64.pkg.tar.zst` |
+| AppImage | `chmod +x Keinestamp_0.5.4_linux-x64.AppImage && ./Keinestamp_0.5.4_linux-x64.AppImage` |
+| 便携版 | 下载 `Keinestamp_0.5.4_linux-x64_portable.tar.gz`，解压到任意目录运行 `./Keinestamp` |
+
+桌面安装包已声明运行时依赖（WebKitGTK 4.1、GTK 3、libayatana-appindicator），AppImage 已内置这些库。
+无桌面的服务器请用 CLI 包 `Keinestamp_0.5.4_linux-x64_cli.tar.gz`（解压后运行 `./keinestamp`，
+保持同目录 `lore-bin/`）。
+
+> 便携版 = `Keinestamp.exe` / `Keinestamp` + 同目录 `lore-bin/`（`lore`、`loreserver`、`LICENSE`）。
 > 启动时校验捆绑的 Lore 版本必须为 `0.8.6`。
 
 1. 启动后点「+ 新建项目」，选择工程目录（Blender 项目目录，或任意需要版本管理的目录）
@@ -91,15 +107,21 @@ keinestamp serve /srv/keinestamp --port 7799
 
 ## 从源码构建
 
-前置：Windows 10/11、Rust 1.85+（Edition 2024）、Node.js 20+、npm。
+前置：Windows 10/11 或 Linux（x64）、Rust 1.85+（Edition 2024）、Node.js 20+、npm。
+Linux 还需安装 WebKitGTK 4.1 与 GTK 3 开发包；AppImage 工具链由 Tauri 自动下载，
+打 Arch 包需要 `makepkg` / `fakeroot`。
 构建脚本会自动下载并校验 Lore 0.8.6 到 `src-tauri/resources/lore-bin/`
 （国内网络 / 离线构建见 [AGENTS.md](AGENTS.md)）。
 
 ```powershell
 cd frontend; npm install
-cd src-tauri; cargo tauri build     # 安装包输出到 src-tauri/target/release/bundle/
-cargo build --release               # CLI：target/release/keinestamp.exe
+cd ..
+cargo tauri build     # 从仓库根目录执行；安装包输出到 src-tauri/target/release/bundle/
+cargo build --release # CLI：target/release/keinestamp.exe（Linux 为 target/release/keinestamp）
 ```
+
+完成上面的构建后，Windows 用 `scripts/package-release.ps1`、Linux 用 `scripts/package-release.sh`
+生成发布包。
 
 ## 架构
 
