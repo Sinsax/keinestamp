@@ -18,6 +18,8 @@ const MAX_AUTH_FAILURES: u32 = 10;
 const AUTH_WINDOW_SECS: u64 = 60;
 const AUTH_BLOCK_SECS: u64 = 120;
 const MAX_CONCURRENT_REQUESTS: usize = 32;
+/// 公开演示站点在 web_root 下的固定目录名 / 访问路径。
+const SHOWCASE_PROJECT: &str = "showcase";
 /// 单次 socket 读/写阻塞上限。tiny_http 0.12 自身不设置任何 socket 超时：
 /// 半开连接（只发头不发 body）会永久占住一个工作线程，几十条就能让整站不可用
 /// （2026-10 审查 P0-3）。这里在监听 socket 上设 SO_RCVTIMEO/SO_SNDTIMEO——
@@ -469,6 +471,10 @@ fn index_page_html() -> String {
         .get()
         .cloned()
         .unwrap_or_else(|| "Keinestamp".to_string());
+    let has_showcase = WEB_ROOT
+        .get()
+        .map(|root| has_showcase_site(root))
+        .unwrap_or(false);
     INDEX_HTML_TEMPLATE
         .replace("{favicon}", crate::three_assets::logo_favicon_b64())
         .replace(
@@ -476,681 +482,25 @@ fn index_page_html() -> String {
             crate::three_assets::logo_green_favicon_b64(),
         )
         .replace("{site_name}", &site_name)
+        .replace("{showcase_link}", showcase_link_html(has_showcase))
 }
 
-const INDEX_HTML_TEMPLATE: &str = r##"<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1.0">
-<link rel="icon" href="data:image/png;base64,{favicon}">
-<title>Keinestamp</title>
-<script>
-  document.documentElement.dataset.theme = localStorage.getItem('keinestamp_web_theme') === 'night' ? 'night' : 'day'
-</script>
-<style>
-:root {
-  --bg: #f2f4f7;
-  --surface: #ffffff;
-  --text: #191d23;
-  --text-dim: #6b7480;
-  --line: #e3e6ea;
-  --accent: #dc4a44;
-  --tint: #4f8ec4;
-  --tint-soft: #edf4fb;
-  --deco-a: #9ab3cd;
-  --deco-b: #8fa694;
-  --deco-c: #c7a9a9;
-  --radius-lg: 14px;
-  --shadow-panel: 0 1px 2px rgba(20, 24, 30, 0.04), 0 6px 20px rgba(20, 24, 30, 0.05);
-  --shadow-lg: 0 12px 40px rgba(20, 24, 30, 0.16);
-  --shadow-sm: 0 1px 2px rgba(20, 24, 30, 0.05);
-}
-[data-theme="night"] {
-  --bg: #101114;
-  --surface: #1a1c1f;
-  --text: #e6e8eb;
-  --text-dim: #8f96a0;
-  --line: #26292d;
-  --accent: #e05a55;
-  --tint: #5b9ecf;
-  --tint-soft: #1f2c38;
-  --deco-a: #6b7478;
-  --deco-b: #6e8478;
-  --deco-c: #8a6e6e;
-  --shadow-panel: 0 1px 2px rgba(0, 0, 0, 0.25), 0 6px 20px rgba(0, 0, 0, 0.3);
-  --shadow-lg: 0 12px 40px rgba(0, 0, 0, 0.5);
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
-}
-* { box-sizing: border-box; }
-body {
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
-  margin: 0;
-  min-height: 100vh;
-  background: var(--bg);
-  color: var(--text);
-  overflow-x: hidden;
-  animation: fade-in 0.4s ease;
-}
-@keyframes fade-in { from { opacity: 0 } to { opacity: 1 } }
-
-/* ---- 装饰层 ---- */
-.deco { position: fixed; pointer-events: none; }
-.glow-tl { width: 420px; height: 420px; left: -140px; top: -140px; border-radius: 50%; background: radial-gradient(circle, color-mix(in srgb, var(--deco-a) 14%, transparent), transparent 70%); filter: blur(40px); }
-.glow-br { width: 460px; height: 460px; right: -160px; bottom: -160px; border-radius: 50%; background: radial-gradient(circle, color-mix(in srgb, var(--tint) 22%, transparent), transparent 70%); filter: blur(40px); }
-[data-theme="night"] .glow-br { background: radial-gradient(circle, color-mix(in srgb, var(--tint) 5%, transparent), transparent 70%); }
-.wave { top: 0; left: 0; right: 0; height: 140px; opacity: 0.07; }
-.wave svg { width: 100%; height: 100%; }
-.code-tex { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 10px; color: var(--tint); opacity: 0.05; letter-spacing: 0.5px; }
-.c1 { left: 4%; bottom: 14%; }
-.c2 { right: 5%; bottom: 40%; }
-.c3 { left: 32%; bottom: 6%; }
-.c4 { right: 10%; top: 30%; }
-
-/* ---- 顶部品牌条 ---- */
-.topbar {
-  display: flex; align-items: center; justify-content: space-between;
-  padding: 26px 48px; position: relative; z-index: 2;
-}
-.brand-mini { display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 700; letter-spacing: 0.3px; }
-.brand-mini .bm-logo { width: 26px; height: 26px; border-radius: 7px; }
-.topbar-right { font-size: 11px; color: var(--text-dim); letter-spacing: 2px; text-transform: uppercase; }
-.theme-btn {
-  width: 30px; height: 30px; padding: 0;
-  display: flex; align-items: center; justify-content: center;
-  background: none; border: 1px solid var(--line); color: var(--text-dim);
-  border-radius: 8px; cursor: pointer;
-  transition: color 0.12s, border-color 0.12s, background 0.12s;
-}
-.theme-btn svg { width: 15px; height: 15px; display: block; }
-.theme-btn .icon-moon { display: none; }
-[data-theme="night"] .theme-btn .icon-sun { display: none; }
-[data-theme="night"] .theme-btn .icon-moon { display: block; }
-.theme-btn:hover { color: var(--accent); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 6%, transparent); }
-
-/* ---- Hero 区：左文右画 ---- */
-.hero {
-  display: grid;
-  grid-template-columns: 1.15fr 0.85fr;
-  align-items: center;
-  min-height: 58vh;
-  padding: 0 60px;
-  gap: 40px;
-  position: relative; z-index: 2;
-}
-.eyebrow {
-  font-size: 10px; font-weight: 600; letter-spacing: 4px; color: var(--text-dim);
-  text-transform: uppercase; margin-bottom: 18px;
-  display: flex; align-items: center; gap: 10px;
-}
-.eyebrow::before {
-  content: ""; width: 28px; height: 1px; background: var(--accent);
-}
-.eyebrow .dot { color: var(--accent); }
-h1 {
-  font-size: clamp(44px, 6.5vw, 72px);
-  font-weight: 750;
-  letter-spacing: -2px;
-  margin: 0 0 10px;
-  line-height: 1;
-}
-.hero-sub { font-size: 15px; color: var(--text-dim); margin: 0 0 26px; letter-spacing: 0.3px; max-width: 36ch; }
-/* ---- 彩蛋特效层 ---- */
-/* 月晕脉冲：月亮本色的柔光自月体扩散，同时月体轻弹（强度收敛） */
-.moon-halo {
-  position: absolute; left: 50%; top: 50%; width: 180px; height: 180px;
-  margin: -90px 0 0 -90px; border-radius: 50%; pointer-events: none;
-  background: radial-gradient(circle, color-mix(in srgb, var(--tint) 18%, transparent), transparent 60%);
-  animation: halo-pulse 0.9s cubic-bezier(0.25, 0.6, 0.3, 1) forwards;
-}
-@keyframes halo-pulse {
-  0% { opacity: 0; transform: scale(0.55); }
-  30% { opacity: 0.55; }
-  100% { opacity: 0; transform: scale(1.3); }
-}
-.ha-moon svg { transform: translate(var(--gx, 0px), var(--gy, 0px)); }
-.moon-pop { animation: moon-pop 0.5s cubic-bezier(0.25, 0.6, 0.3, 1); }
-@keyframes moon-pop {
-  0% { transform: translate(var(--gx, 0px), var(--gy, 0px)) scale(1); }
-  35% { transform: translate(var(--gx, 0px), var(--gy, 0px)) scale(1.025); }
-  100% { transform: translate(var(--gx, 0px), var(--gy, 0px)) scale(1); }
-}
-.ha-moon { will-change: transform; }
-.ha-moon:hover { animation: moon-wobble 1.6s ease-in-out infinite; }
-@keyframes moon-wobble {
-  0%, 100% { transform: rotate(-2.5deg); }
-  50% { transform: rotate(2.5deg); }
-}
-/* 浮游星尘：月夜里缓缓上浮的微光 */
-.mote {
-  position: fixed; bottom: -10px; border-radius: 50%;
-  background: var(--tint); opacity: 0;
-  pointer-events: none; z-index: 0;
-  animation: mote-rise linear infinite;
-}
-@keyframes mote-rise {
-  0% { transform: translate(0, 0); opacity: 0; }
-  12% { opacity: var(--mo, 0.3); }
-  82% { opacity: var(--mo, 0.3); }
-  100% { transform: translate(var(--mx, 0px), -106vh); opacity: 0; }
-}
-/* 低语：偶尔浮过一句没有来由的话 */
-.whisper {
-  position: fixed; z-index: 55;
-  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
-  font-size: 10.5px; letter-spacing: 3px; color: var(--text-dim);
-  opacity: 0; pointer-events: none;
-  animation: whisper-in 5.4s cubic-bezier(0.25, 0.6, 0.3, 1) forwards;
-}
-@keyframes whisper-in {
-  0% { opacity: 0; transform: translateY(8px); }
-  16% { opacity: 0.5; }
-  70% { opacity: 0.45; }
-  100% { opacity: 0; transform: translateY(-8px); }
-}
-/* 刻度呼吸：时间轴刻度错拍起伏 */
-.cf-scale b { transform-origin: 50% 100%; animation: scale-breathe 3.4s ease-in-out infinite; }
-@keyframes scale-breathe {
-  0%, 100% { transform: scaleY(1); }
-  50% { transform: scaleY(1.45); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .moon-halo { animation-duration: 0.01s; }
-  .ha-moon:hover, .cf-scale b { animation: none; }
-  .mote { display: none; }
-}
-.hero-code {
-  display: inline-block;
-  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
-  font-size: 12px;
-  color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 7%, transparent);
-  border: 1px solid color-mix(in srgb, var(--accent) 18%, transparent);
-  border-radius: 8px;
-  padding: 7px 12px;
-  letter-spacing: 0.2px;
-}
-.hero-code .ok { color: var(--deco-b); }
-.hero-code .cursor {
-  display: inline-block; width: 6px; height: 13px; margin-left: 6px;
-  background: var(--accent); vertical-align: -2px; border-radius: 1px;
+fn has_showcase_site(web_root: &Path) -> bool {
+    web_root
+        .join(SHOWCASE_PROJECT)
+        .join("index.html")
+        .is_file()
 }
 
-/* Hero 文字入场：eyebrow → h1 → sub → code 依次上浮 */
-.hero-text > * { animation: hero-up 0.5s ease both; }
-.hero-text .eyebrow { animation-delay: 0.05s; }
-.hero-text h1 { animation-delay: 0.15s; }
-.hero-text .hero-sub { animation-delay: 0.25s; }
-.hero-text .hero-code { animation-delay: 0.35s; }
-@keyframes hero-up {
-  from { opacity: 0; transform: translateY(14px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-/* 月相呼吸光晕 */
-.ha-moon { animation: moon-breathe 5s ease-in-out infinite; }
-@keyframes moon-breathe {
-  0%, 100% { filter: brightness(1); }
-  50% { filter: brightness(1.08); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .hero-text > *, .ha-moon { animation: none; }
-}
-
-/* Hero 装饰画：月相 + 圆环层叠 */
-.hero-art { position: relative; height: 300px; display: flex; align-items: center; justify-content: center; }
-.ha-ring { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; opacity: 0.12; }
-.ha-ring svg { width: 300px; height: 300px; }
-.ha-dot {
-  position: absolute; width: 5px; height: 5px; border-radius: 50%;
-  background: var(--accent);
-  left: 50%; top: 50%;
-  transform: translate(38px, -132px);
-  box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 50%, transparent);
-}
-.ha-moon { position: relative; display: flex; align-items: center; justify-content: center; cursor: pointer; }
-.ha-moon svg { display: block; }
-.ha-moon svg circle { opacity: 0.30; }
-[data-theme="night"] .ha-moon svg circle { opacity: 0.10; }
-.ha-moon::before {
-  content: ""; position: absolute; inset: -40px;
-  background: radial-gradient(circle, color-mix(in srgb, var(--accent) 7%, transparent), transparent 70%);
-  border-radius: 50%;
-}
-.ha-scale {
-  position: absolute; left: 50%; bottom: 6px; transform: translateX(-50%);
-  display: flex; gap: 4px; align-items: flex-end; opacity: 0.5;
-}
-.ha-scale i { display: block; width: 2px; background: var(--text-dim); border-radius: 1px; }
-.ha-tag {
-  position: absolute; bottom: -16px; right: 6%;
-  font-family: ui-monospace, Consolas, monospace; font-size: 12px;
-  color: var(--text-dim); opacity: 0.8; letter-spacing: 1px;
-  cursor: pointer;
-}
-
-.stage {
-  position: relative;
-  display: flex; flex-direction: column; align-items: center; gap: 34px;
-  padding: 56px 60px 84px;
-  z-index: 2;
-}
-.cf-geo {
-  position: absolute; inset: 0; z-index: 0;
-  display: flex; align-items: center; justify-content: center;
-  pointer-events: none; opacity: 0.4;
-}
-.cf-geo svg { width: 640px; max-width: 92vw; }
-.cf-word {
-  position: absolute; z-index: 0; top: 44px;
-  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
-  font-size: clamp(68px, 11vw, 118px); font-weight: 800; letter-spacing: -6px;
-  color: var(--text); opacity: 0.05; line-height: 1;
-  user-select: none; pointer-events: none; white-space: nowrap;
-}
-.codeflow {
-  position: relative; z-index: 1;
-  display: flex; flex-direction: column; gap: 20px; align-items: center;
-  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
-}
-.cf-line {
-  font-size: 12.5px; letter-spacing: 2px; color: var(--text-dim); opacity: 0.55;
-}
-.cf-line i { font-style: normal; color: var(--accent); opacity: 0.7; margin: 0 8px; }
-.cf-line em { font-style: normal; color: var(--tint); opacity: 0.8; margin: 0 6px; }
-.cf-b { margin-left: -64px; opacity: 0.4; }
-.cf-c { margin-left: 56px; opacity: 0.5; }
-.cf-d { margin-left: -32px; opacity: 0.45; }
-.cf-scale {
-  position: relative;
-  width: 220px; height: 22px;
-  display: flex; align-items: center;
-  margin: 8px 0 4px; opacity: 0.6;
-}
-.cf-scale b {
-  flex: 1; height: 10px; border-radius: 1px;
-  background: var(--text-dim); display: block;
-}
-.cf-scale i {
-  position: absolute; top: 50%;
-  width: 2px; height: 18px; border-radius: 1px;
-  background: var(--accent); display: block;
-  transform: translate(-50%, -50%);
-  box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 60%, transparent);
-  transition: left 0.4s ease;
-}
-.cf-symbols {
-  font-size: 17px; letter-spacing: 6px; color: var(--text-dim); opacity: 0.28;
-}
-.cf-symbols em { font-style: normal; color: var(--accent); opacity: 0.8; }
-.cf-symbols2 { font-size: 13px; letter-spacing: 10px; opacity: 0.22; }
-.cf-symbols2 em { color: var(--tint); opacity: 0.7; }
-.stats-strip {
-  position: relative; z-index: 1;
-  display: flex; gap: 8px; flex-wrap: wrap; justify-content: center;
-}
-.stats-strip span {
-  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
-  font-size: 10.5px; color: var(--text-dim); letter-spacing: 0.5px;
-  background: var(--surface); border: 1px solid var(--line);
-  border-radius: 999px; padding: 3px 12px;
-  transition: color 0.15s ease, border-color 0.15s ease;
-}
-.stats-strip span:hover { color: var(--accent); border-color: var(--accent); }
-
-footer {
-  padding: 8px 48px 30px;
-  font-size: 11px; color: var(--text-dim); opacity: 0.7;
-  position: relative; z-index: 2;
-  display: flex; align-items: center; gap: 8px;
-}
-footer::before { content: ""; width: 14px; height: 2px; border-radius: 1px; background: var(--accent); }
-
-
-
-@media (max-width: 860px) {
-  .hero { grid-template-columns: 1fr; padding: 20px 28px; }
-  .hero-art { height: 200px; }
-  .cards { flex-wrap: wrap; padding: 0 28px 30px; }
-  .topbar { padding: 20px 28px; }
-}
-
-/* 小屏（手机）细化 */
-@media (max-width: 480px) {
-  .topbar { padding: 16px 18px; }
-  .hero { padding: 12px 18px 6px; gap: 22px; }
-  .hero h1 { font-size: clamp(40px, 13vw, 56px); letter-spacing: -1.5px; }
-  .hero-sub { font-size: 13px; margin-bottom: 20px; }
-  .hero-code { font-size: 10.5px; padding: 6px 10px; }
-  .eyebrow { font-size: 9px; letter-spacing: 3px; }
-  .stage { padding: 34px 18px 54px; gap: 26px; }
-  .stats-strip span { font-size: 9.5px; padding: 2px 10px; }
-  footer { padding: 6px 18px 24px; flex-wrap: wrap; gap: 6px; }
-  .wave { height: 90px; opacity: 0.05; }
-}
-
-/* ---- 满月形态（月圆时红→绿、冰蓝→淡青、夜间青黑） ---- */
-html[data-moon="full"] {
-  --accent: #2f9e63;
-  --tint: #6fbdbd;
-  --tint-soft: #e6f5f5;
-}
-html[data-moon="full"][data-theme="night"] {
-  --accent: #4fd08a;
-  --tint: #63c9c9;
-  --tint-soft: #1e2f3a;
-  --bg: #0e1724;
-  --surface: #15202e;
-  --line: #2a3848;
-  --text-dim: #90a4b8;
-}
-html[data-moon="full"] .bm-logo {
-  filter: hue-rotate(120deg);
-}
-</style>
-</head>
-<body>
-
-<div class="deco glow-tl"></div>
-<div class="deco glow-br"></div>
-
-<div class="deco wave">
-  <svg viewBox="0 0 1440 140" preserveAspectRatio="none">
-    <defs>
-      <linearGradient id="wg" x1="0" y1="0" x2="1" y2="0">
-        <stop offset="0" stop-color="var(--accent)" stop-opacity="0"/>
-        <stop offset="0.5" stop-color="var(--accent)"/>
-        <stop offset="1" stop-color="var(--accent)" stop-opacity="0"/>
-      </linearGradient>
-    </defs>
-    <path d="M0 90 Q180 30 360 70 T720 60 T1080 70 T1440 50 V0 H0 Z" fill="url(#wg)"/>
-  </svg>
-</div>
-
-<div class="deco code-tex c1">timeline 42 · entries 7</div>
-<div class="deco code-tex c2">revert d9f2ab</div>
-<div class="deco code-tex c3">glb export ✓</div>
-<div class="deco code-tex c4">tag: modeling</div>
-
-<header class="topbar">
-  <div class="brand-mini">
-    <img class="bm-logo" src="data:image/png;base64,{favicon}" alt="logo">
-    Keinestamp
-  </div>
-  <div class="topbar-right">
-    <button id="theme-toggle" class="theme-btn" title="Toggle day/night">
-      <svg class="icon-sun" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="8" cy="8" r="3.2"/><path d="M8 1.2v1.8M8 13v1.8M1.2 8h1.8M13 8h1.8M3.2 3.2l1.3 1.3M11.5 11.5l1.3 1.3M12.8 3.2l-1.3 1.3M4.5 11.5l-1.3 1.3"/></svg>
-      <svg class="icon-moon" viewBox="0 0 16 16" fill="currentColor"><path d="M14 9.2A6.5 6.5 0 1 1 6.8 2a5.3 5.3 0 0 0 7.2 7.2z"/></svg>
-    </button>
-  </div>
-</header>
-
-<main class="hero">
-  <div class="hero-text">
-    <div class="eyebrow">Lore · Timeline <span class="dot">●</span></div>
-    <h1>{site_name}</h1>
-    <p class="hero-sub">Lore Progress Board</p>
-    <code class="hero-code"><span style="color:var(--text-dim)">$</span> record h1st0ry0 <span class="ok"><svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-1px" aria-hidden="true"><circle cx="8" cy="8" r="6.4"/><path d="M5.3 8.2l1.9 1.9 3.5-3.9"/></svg> Recorded</span><span class="cursor"></span></code>
-  </div>
-  <div class="hero-art">
-    <div class="ha-ring">
-      <svg viewBox="0 0 300 300" fill="none">
-        <circle cx="150" cy="150" r="140" stroke="var(--deco-a)" stroke-width="1"/>
-        <circle cx="150" cy="150" r="112" stroke="var(--deco-b)" stroke-width="1" stroke-dasharray="3 9"/>
-        <path d="M10 150 Q150 30 290 150" stroke="var(--deco-c)" stroke-width="1"/>
-        <path d="M60 260 Q150 140 260 60" stroke="var(--deco-a)" stroke-width="1" opacity="0.7"/>
-      </svg>
-    </div>
-    <div class="ha-moon">
-      <svg width="170" height="170" viewBox="0 0 100 100">
-        <circle cx="50" cy="50" r="42" fill="var(--tint)"/>
-        <path id="moonLight" fill="var(--accent)"/>
-      </svg>
-    </div>
-    <div class="ha-dot"></div>
-    <div class="ha-scale">
-      <i style="height:4px"></i><i style="height:7px"></i><i style="height:10px"></i><i style="height:7px"></i><i style="height:4px"></i>
-    </div>
-    <div class="ha-tag"><span id="moonName">Moon phase</span></div>
-  </div>
-</main>
-
-<div class="stage">
-  <div class="cf-geo">
-    <svg viewBox="0 0 640 320" fill="none">
-      <circle cx="320" cy="160" r="145" stroke="var(--deco-a)" stroke-width="1"/>
-      <circle cx="320" cy="160" r="110" stroke="var(--deco-b)" stroke-width="1" stroke-dasharray="3 9"/>
-      <path d="M60 160 Q320 40 580 160" stroke="var(--deco-c)" stroke-width="1"/>
-      <path d="M130 240 Q320 120 500 70" stroke="var(--deco-a)" stroke-width="1" opacity="0.7"/>
-      <circle cx="96" cy="88" r="3" fill="var(--accent)" opacity="0.5"/>
-      <circle cx="556" cy="228" r="3" fill="var(--tint)" opacity="0.5"/>
-    </svg>
-  </div>
-  <span class="cf-word">timeline</span>
-  <div class="codeflow">
-    <span class="cf-line cf-a">record <i>·</i> commit <i>·</i> push</span>
-    <span class="cf-line cf-b">fn timeline <i>→</i> index.html</span>
-    <span class="cf-line cf-c">diff <em>◉</em> milestone <em>★</em> tag</span>
-    <span class="cf-scale"><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><b></b><i id="cfMark"></i></span>
-    <span class="cf-symbols">{ } [ ] ( ) <em>:</em> <em>::</em> ⟶ ⇄</span>
-    <span class="cf-symbols cf-symbols2">‹ › « » … <em>·</em> <em>·</em> <em>·</em></span>
-    <span class="cf-line cf-d">blend <i>·</i> glb <i>·</i> web</span>
-  </div>
-  <div class="stats-strip">
-    <span>entries 42</span><span>commits 128</span><span>glb 7</span><span>uptime 99.9%</span><span>tz +08:00</span>
-  </div>
-</div>
-
-<footer>Keinestamp · Lore Progress Board · Lore v0.8.6 · © 2026</footer>
-
-<script>
-  (function () {
-    var RAD = Math.PI / 180;
-    function elongation(jd) {
-      var T = (jd - 2451545.0) / 36525.0;
-      var D = 297.8501921 + 445267.1114034 * T - 0.0018819 * T * T + 0.0000004 * T * T * T;
-      var M = 357.5291092 + 35999.0502909 * T - 0.0001536 * T * T;
-      var Mp = 134.9634114 + 477198.8676313 * T + 0.0089970 * T * T;
-      var F = 93.2720993 + 483202.0175273 * T - 0.0034029 * T * T;
-      var Lp = 218.3164477 + 481267.88123421 * T - 0.0015786 * T * T;
-      Lp += 6.288774 * Math.sin(Mp * RAD);
-      Lp += 1.274018 * Math.sin((2 * D - Mp) * RAD);
-      Lp += 0.658309 * Math.sin(2 * D * RAD);
-      Lp += 0.213616 * Math.sin(2 * Mp * RAD);
-      Lp -= 0.185596 * Math.sin(M * RAD);
-      Lp -= 0.114336 * Math.sin(2 * F * RAD);
-      Lp += 0.058793 * Math.sin((2 * D - 2 * Mp) * RAD);
-      Lp += 0.057212 * Math.sin((2 * D - M - Mp) * RAD);
-      Lp += 0.053320 * Math.sin((2 * D + Mp) * RAD);
-      Lp += 0.045877 * Math.sin((2 * D - M) * RAD);
-      Lp += 0.041033 * Math.sin((M - Mp) * RAD);
-      var L = 280.46646 + 36000.76983 * T + 0.0003032 * T * T;
-      var e = (Lp - L) % 360;
-      if (e < 0) e += 360;
-      return e;
+fn showcase_link_html(present: bool) -> &'static str {
+    if present {
+        r#"<a class="hero-demo" href="/showcase/">查看时间线演示 <span aria-hidden="true">→</span></a>"#
+    } else {
+        ""
     }
-    function moonInfo(date) {
-      var jd = date.getTime() / 86400000 + 2440587.5;
-      var elong = elongation(jd);
-      var phase = elong / 360;
-      var illum = (1 - Math.cos(elong * RAD)) / 2;
-      return { phase: phase, illum: illum };
-    }
-    function moonName(p, i) {
-      if (i < 0.02) return 'New moon';
-      if (i < 0.40) return p < 0.5 ? 'Waxing crescent' : 'Waning crescent';
-      if (i <= 0.60) return p < 0.5 ? 'First quarter' : 'Last quarter';
-      if (i < 0.95) return p < 0.5 ? 'Waxing gibbous' : 'Waning gibbous';
-      return 'Full moon';
-    }
-    function moonPath(p) {
-      var waxing = p < 0.5;
-      var k = Math.cos(2 * Math.PI * p);
-      var lit = (1 + k) / 2;
-      var small = lit < 0.5;
-      var kx = Math.abs(2 * lit - 1) * 42;
-      if (kx < 0.6) kx = 0;
-      var s1 = waxing ? 1 : 0;
-      var s2 = small ? s1 : 1 - s1;
-      return 'M 50 8 A 42 42 0 0 ' + s1 + ' 50 92 A ' + kx.toFixed(3) + ' 42 0 0 ' + s2 + ' 50 8 Z';
-    }
-    var now = new Date();
-    var day = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12);
-    var real = moonInfo(day);
-    var overridePhase = null;
-    var NAME_IDX = { 'New moon': 0, 'Waxing crescent': 1, 'First quarter': 2, 'Waxing gibbous': 3, 'Full moon': 4, 'Waning gibbous': 5, 'Last quarter': 6, 'Waning crescent': 7 };
-    var realIdx = NAME_IDX[moonName(real.phase, real.illum)];
+}
 
-    function currentPhase() {
-      return overridePhase === null ? real.phase : overridePhase / 8;
-    }
-    function currentIllum() {
-      if (overridePhase === null) return real.illum;
-      return (1 - Math.cos(2 * Math.PI * (overridePhase / 8))) / 2;
-    }
-    var faviconLink = document.querySelector('link[rel="icon"]');
-    var originalFavicon = faviconLink ? faviconLink.href : null;
-    var greenFavicon = 'data:image/png;base64,{greenfavicon}';
-    function setGreenFavicon(enable) {
-      if (!faviconLink || !originalFavicon) return;
-      faviconLink.href = enable ? greenFavicon : originalFavicon;
-    }
-    function renderMoon() {
-      var p = currentPhase();
-      var i = currentIllum();
-      document.getElementById('moonLight').setAttribute('d', moonPath(p));
-      document.getElementById('moonName').textContent = moonName(p, i);
-      var cfMark = document.getElementById('cfMark');
-      if (cfMark) {
-        cfMark.style.left = (6 + (p % 1) * 208) + 'px';
-      }
-      var full = overridePhase === 4 || (overridePhase === null && real.illum >= 0.95);
-      if (full) {
-        document.documentElement.dataset.moon = 'full';
-        setGreenFavicon(true);
-      } else {
-        delete document.documentElement.dataset.moon;
-        setGreenFavicon(false);
-      }
-    }
-    // 月晕脉冲：柔光扩散 + 月体轻弹
-    function moonPulse() {
-      var moon = document.querySelector('.ha-moon');
-      if (!moon) return;
-      var h = document.createElement('div');
-      h.className = 'moon-halo';
-      moon.appendChild(h);
-      setTimeout(function () { h.remove(); }, 950);
-      var svg = moon.querySelector('svg');
-      if (svg) {
-        svg.classList.remove('moon-pop');
-        void svg.offsetWidth;
-        svg.classList.add('moon-pop');
-      }
-    }
-    renderMoon();
-
-    // 月相转盘：点击拨动月相，走满一圈回到真实月相
-    document.querySelector('.ha-moon').addEventListener('click', function () {
-      if (overridePhase === null) overridePhase = realIdx;
-      overridePhase = (overridePhase + 1) % 8;
-      moonPulse();
-      renderMoon();
-      if (overridePhase === realIdx) {
-        setTimeout(function () {
-          if (overridePhase === realIdx) { overridePhase = null; moonPulse(); renderMoon(); }
-        }, 900);
-      }
-    });
-    document.getElementById('moonName').addEventListener('click', function () {
-      overridePhase = null;
-      renderMoon();
-    });
-
-    // 浮游星尘：月夜里缓缓上浮的微光
-    (function spawnMotes() {
-      for (var i = 0; i < 14; i++) {
-        var m = document.createElement('div');
-        m.className = 'mote';
-        var size = 2 + Math.random() * 2.5;
-        m.style.width = size.toFixed(1) + 'px';
-        m.style.height = size.toFixed(1) + 'px';
-        m.style.left = (Math.random() * 100).toFixed(1) + 'vw';
-        m.style.setProperty('--mo', (0.1 + Math.random() * 0.25).toFixed(2));
-        m.style.setProperty('--mx', (Math.random() * 120 - 60).toFixed(0) + 'px');
-        var dur = 16 + Math.random() * 18;
-        m.style.animationDuration = dur.toFixed(1) + 's';
-        m.style.animationDelay = (-Math.random() * dur).toFixed(1) + 's';
-        document.body.appendChild(m);
-      }
-    })();
-
-    // 低语：偶尔浮过一句没有来由的话
-    var WHISPERS = ['The year of the void', 'The moon remembers', 'Nothing to record tonight', 'All that has passed leaves a trace', 'Tides keep time with history', 'Baize still sleeps', 'Recorded for now, never forgotten', 'Entry 41 has been sealed'];
-    function spawnWhisper() {
-      var w = document.createElement('div');
-      w.className = 'whisper';
-      w.textContent = WHISPERS[Math.floor(Math.random() * WHISPERS.length)];
-      w.style.left = (6 + Math.random() * 80) + 'vw';
-      w.style.top = (10 + Math.random() * 72) + 'vh';
-      document.body.appendChild(w);
-      setTimeout(function () { w.remove(); }, 5600);
-    }
-    (function loopWhisper() {
-      setTimeout(function () { spawnWhisper(); loopWhisper(); }, 13000 + Math.random() * 12000);
-    })();
-
-    // 视差 + 月亮注视：光晕反向游移，月亮朝鼠标微倾（走 --gx/--gy 变量，不与轻弹动画抢 transform）
-    var g1 = document.querySelector('.glow-tl');
-    var g2 = document.querySelector('.glow-br');
-    var ring = document.querySelector('.ha-ring');
-    var moonSvg = document.querySelector('.ha-moon svg');
-    var raf = null;
-    document.addEventListener('mousemove', function (ev) {
-      if (raf) return;
-      raf = requestAnimationFrame(function () {
-        raf = null;
-        var nx = ev.clientX / window.innerWidth - 0.5;
-        var ny = ev.clientY / window.innerHeight - 0.5;
-        if (g1) g1.style.transform = 'translate(' + (nx * 26).toFixed(1) + 'px,' + (ny * 26).toFixed(1) + 'px)';
-        if (g2) g2.style.transform = 'translate(' + (nx * -20).toFixed(1) + 'px,' + (ny * -20).toFixed(1) + 'px)';
-        if (ring) ring.style.transform = 'translate(' + (nx * 10).toFixed(1) + 'px,' + (ny * 10).toFixed(1) + 'px)';
-        if (moonSvg) {
-          moonSvg.style.setProperty('--gx', (nx * 9).toFixed(1) + 'px');
-          moonSvg.style.setProperty('--gy', (ny * 9).toFixed(1) + 'px');
-        }
-      });
-    });
-
-    // 刻度呼吸的错拍
-    var bars = document.querySelectorAll('.cf-scale b');
-    Array.prototype.forEach.call(bars, function (b, i) {
-      b.style.animationDelay = (i * 0.13).toFixed(2) + 's';
-    });
-
-    // 待机漂移：无人操作时「当前」标记在时间轴上自己游走
-    setInterval(function () {
-      if (overridePhase !== null) return;
-      var cfMark = document.getElementById('cfMark');
-      if (cfMark) cfMark.style.left = (4 + Math.random() * 210).toFixed(1) + 'px';
-    }, 4200);
-
-    // 给开控制台的人留的话
-    try {
-      console.log('%c:::::::::', 'color:#dc4a44;font-family:monospace;font-size:14px;letter-spacing:3px');
-      console.log('%cThe moon remembers every record.', 'color:#8a8f98;font-family:monospace');
-    } catch (e) { /* ignore */ }
-  })();
-</script>
-<script>
-  document.getElementById('theme-toggle').addEventListener('click', function () {
-    var next = document.documentElement.dataset.theme === 'night' ? 'day' : 'night';
-    document.documentElement.dataset.theme = next;
-    localStorage.setItem('keinestamp_web_theme', next);
-  });
-</script>
-
-</body>
-</html>"##;
+const INDEX_HTML_TEMPLATE: &str = include_str!("serve_home.html");
 
 pub fn sanitize_project_name(name: &str) -> String {
     name.chars()
@@ -2067,6 +1417,19 @@ fn handle_request(
         return Ok(());
     }
 
+    // Public showcase: /showcase/ is an unauthenticated timeline page hosted
+    // from web_root/showcase. It is reserved against uploads in handle_upload.
+    if project_name == SHOWCASE_PROJECT && method == Method::Get {
+        let path_only = url.split('?').next().unwrap_or("");
+        if path_only == "/showcase" {
+            let location = Header::from_bytes(&b"Location"[..], &b"/showcase/"[..]).unwrap();
+            let _ = request.respond(Response::from_string("").with_status_code(301).with_header(location));
+        } else if let Err(e) = handle_static(request, &web_root, project_name) {
+            log_error("SHOWCASE", &format!("{} handle_static: {}", req_ip, e));
+        }
+        return Ok(());
+    }
+
     let route_path = if rest.is_empty() { "/" } else { rest };
 
     if route_path == "/rollback" && method == Method::Post {
@@ -2341,7 +1704,7 @@ fn handle_upload(
         return Ok(());
     }
 
-    if project_name.starts_with('_') {
+    if project_name.starts_with('_') || project_name.eq_ignore_ascii_case(SHOWCASE_PROJECT) {
         log_warn(
             "DEPLOY",
             &format!("{} reserved project name '{}'", ip, project_name),
@@ -3360,15 +2723,39 @@ Loaded config: Settings { environment: None, immutable_store: ImmutableStoreSett
         assert!(html.contains("keinestamp_web_theme"));
         assert!(html.contains("data:image/png;base64,"), "favicon embedded");
         assert!(html.contains("eyebrow"), "eyebrow label present");
-        assert!(html.contains("hero-code"), "code block present");
+        assert!(html.contains("hero-code"), "command line present");
         assert!(html.contains("ha-moon"), "moon art present");
         assert!(html.contains("ha-scale"), "progress scale present");
         assert!(html.contains("ha-ring"), "ring decoration present");
-        assert!(html.contains("ha-tag"), "moon phase label present");
-        assert!(html.contains("moonLight"), "client-side moon path element");
-        assert!(html.contains("elongation"), "client-side moon algorithm");
-        assert!(html.contains("moonName"), "client-side moon name element");
+        assert!(html.contains("moonLight"), "moon phase path present");
+        assert!(html.contains("elongation"), "moon phase logic present");
+        assert!(html.contains("moonName"), "moon phase label present");
         assert!(html.contains("theme-toggle"), "theme toggle button present");
+        assert!(!html.contains("class=\"demo-card\""), "no demo preview card");
+        assert!(!html.contains("id=\"features\""), "no extra feature copy");
+        assert!(!html.contains("{showcase_link}"), "showcase placeholder replaced");
+        assert!(!html.contains("{site_name}"), "site name placeholder replaced");
+    }
+
+    #[test]
+    fn showcase_button_only_shown_when_site_exists() {
+        let dir = std::env::temp_dir().join(format!(
+            "keinestamp_showcase_button_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(!has_showcase_site(&dir));
+        assert!(showcase_link_html(false).is_empty());
+        std::fs::create_dir_all(dir.join(SHOWCASE_PROJECT)).unwrap();
+        std::fs::write(dir.join(SHOWCASE_PROJECT).join("index.html"), "demo").unwrap();
+        assert!(has_showcase_site(&dir));
+        assert!(showcase_link_html(true).contains("/showcase/"));
+        assert!(showcase_link_html(true).contains("时间线演示"));
+        assert!(INDEX_HTML_TEMPLATE.contains("{showcase_link}"));
+        let page = INDEX_HTML_TEMPLATE.replace("{showcase_link}", showcase_link_html(true));
+        assert!(page.contains("class=\"hero-demo\""));
+        assert!(!page.contains("class=\"demo-card\""));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
