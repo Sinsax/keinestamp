@@ -1,4 +1,4 @@
-use crate::three_assets;
+use crate::{showcase_assets, three_assets};
 use anyhow::{Context, Result};
 use serde::Deserialize;
 use std::collections::{HashMap, HashSet};
@@ -18,8 +18,18 @@ const MAX_AUTH_FAILURES: u32 = 10;
 const AUTH_WINDOW_SECS: u64 = 60;
 const AUTH_BLOCK_SECS: u64 = 120;
 const MAX_CONCURRENT_REQUESTS: usize = 32;
-/// 公开演示站点在 web_root 下的固定目录名 / 访问路径。
+/// 内置公开演示的保留路径名；普通项目不得占用。
 const SHOWCASE_PROJECT: &str = "showcase";
+/// 内置演示可读取的共享 Three.js 资源（相对 web_root/_three 的白名单）。
+const SHOWCASE_THREE_ASSETS: &[&str] = &[
+    "three.cjs",
+    "controls/OrbitControls.js",
+    "loaders/GLTFLoader.js",
+    "loaders/DRACOLoader.js",
+    "utils/BufferGeometryUtils.js",
+    "draco/draco_wasm_wrapper.js",
+    "draco/draco_decoder.wasm",
+];
 /// 单次 socket 读/写阻塞上限。tiny_http 0.12 自身不设置任何 socket 超时：
 /// 半开连接（只发头不发 body）会永久占住一个工作线程，几十条就能让整站不可用
 /// （2026-10 审查 P0-3）。这里在监听 socket 上设 SO_RCVTIMEO/SO_SNDTIMEO——
@@ -48,7 +58,6 @@ fn log_error(tag: &str, msg: &str) {
 
 static TRUST_PROXY: OnceLock<bool> = OnceLock::new();
 static SITE_NAME: OnceLock<String> = OnceLock::new();
-static WEB_ROOT: OnceLock<PathBuf> = OnceLock::new();
 static UPLOAD_SEQ: AtomicUsize = AtomicUsize::new(0);
 
 fn request_ip(request: &tiny_http::Request) -> IpAddr {
@@ -128,6 +137,9 @@ pub struct ServeConfig {
     /// 备份服务器开关：serve 启动时探测 41339 health，离线则拉起 loreserver（持久化 store，跟随 serve 生命周期）
     #[serde(default)]
     pub enable_loreserver: bool,
+    /// 内置公开演示（/showcase/）：默认关闭，显式设为 true 才启用
+    #[serde(default)]
+    pub enable_showcase: bool,
     /// 站点名称：首页大标题默认 Keinestamp，可自定义
     #[serde(default)]
     pub site_name: Option<String>,
@@ -459,22 +471,18 @@ fn serve_login_page(request: tiny_http::Request, project_name: &str) -> Result<(
     Ok(())
 }
 
-fn handle_index(request: tiny_http::Request) -> Result<()> {
+fn handle_index(request: tiny_http::Request, showcase_enabled: bool) -> Result<()> {
     let hdr = Header::from_bytes(&b"Content-Type"[..], &b"text/html; charset=utf-8"[..]).unwrap();
-    let response = Response::from_string(index_page_html()).with_header(hdr);
+    let response = Response::from_string(index_page_html(showcase_enabled)).with_header(hdr);
     request.respond(response)?;
     Ok(())
 }
 
-fn index_page_html() -> String {
+fn index_page_html(showcase_enabled: bool) -> String {
     let site_name = SITE_NAME
         .get()
         .cloned()
         .unwrap_or_else(|| "Keinestamp".to_string());
-    let has_showcase = WEB_ROOT
-        .get()
-        .map(|root| has_showcase_site(root))
-        .unwrap_or(false);
     INDEX_HTML_TEMPLATE
         .replace("{favicon}", crate::three_assets::logo_favicon_b64())
         .replace(
@@ -482,18 +490,11 @@ fn index_page_html() -> String {
             crate::three_assets::logo_green_favicon_b64(),
         )
         .replace("{site_name}", &site_name)
-        .replace("{showcase_link}", showcase_link_html(has_showcase))
+        .replace("{showcase_link}", showcase_link_html(showcase_enabled))
 }
 
-fn has_showcase_site(web_root: &Path) -> bool {
-    web_root
-        .join(SHOWCASE_PROJECT)
-        .join("index.html")
-        .is_file()
-}
-
-fn showcase_link_html(present: bool) -> &'static str {
-    if present {
+fn showcase_link_html(enabled: bool) -> &'static str {
+    if enabled {
         r#"<a class="hero-demo" href="/showcase/">查看时间线演示 <span aria-hidden="true">→</span></a>"#
     } else {
         ""
@@ -913,6 +914,7 @@ deploy_token = "{}"
 web_root = "{}"
 {}
 enable_loreserver = false
+enable_showcase = false
 "#,
         host,
         port,
@@ -1236,8 +1238,8 @@ pub fn start(config: ServeConfig) -> Result<()> {
         .map_err(|e| anyhow::anyhow!("failed to start server on {}: {}", addr, e))?;
 
     let web_root = config.web_root.clone();
-    let _ = WEB_ROOT.set(web_root.clone());
     let deploy_token = config.deploy_token.clone();
+    let showcase_enabled = config.enable_showcase;
 
     let three_dir = web_root.join("_three");
     if let Err(e) = three_assets::ensure_threejs(&three_dir) {
@@ -1268,6 +1270,14 @@ pub fn start(config: ServeConfig) -> Result<()> {
     log_info(
         "STARTUP",
         &format!("  {} (deploy token)", web_root.display()),
+    );
+    log_info(
+        "STARTUP",
+        if showcase_enabled {
+            "built-in showcase enabled at /showcase/ (public, read-only)"
+        } else {
+            "built-in showcase disabled (enable_showcase = false)"
+        },
     );
 
     let now = SystemTime::now()
@@ -1314,6 +1324,7 @@ pub fn start(config: ServeConfig) -> Result<()> {
             let _guard = SlotGuard(active);
             let _ = handle_request(
                 request, url, method, req_ip, dt, pt, pi, wv, wr, lu, rl, brl,
+                showcase_enabled,
             );
         });
     }
@@ -1342,6 +1353,7 @@ fn handle_request(
     lu: Arc<AtomicU64>,
     rl: Arc<RateLimiter>,
     brl: Arc<RateLimiter>,
+    showcase_enabled: bool,
 ) -> Result<()> {
     // /health
     if url.split('?').next() == Some("/health") && method == Method::Get {
@@ -1389,8 +1401,17 @@ fn handle_request(
 
     // Root homepage
     if (url == "/" || url.is_empty()) && method == Method::Get {
-        if let Err(e) = handle_index(request) {
+        if let Err(e) = handle_index(request, showcase_enabled) {
             log_error("INDEX", &format!("{} {}", req_ip, e));
+        }
+        return Ok(());
+    }
+
+    // 内置演示：在普通项目解析与认证之前截获，永不进入项目目录或写接口。
+    let path_only = url.split('?').next().unwrap_or(url.as_str());
+    if is_showcase_namespace(path_only) {
+        if let Err(e) = handle_showcase(request, &url, &method, &web_root, showcase_enabled) {
+            log_error("SHOWCASE", &format!("{} handle_showcase: {}", req_ip, e));
         }
         return Ok(());
     }
@@ -1414,19 +1435,6 @@ fn handle_request(
 
     if !web_root.join(project_name).is_dir() {
         let _ = request.respond(Response::from_string("404 Not Found").with_status_code(404));
-        return Ok(());
-    }
-
-    // Public showcase: /showcase/ is an unauthenticated timeline page hosted
-    // from web_root/showcase. It is reserved against uploads in handle_upload.
-    if project_name == SHOWCASE_PROJECT && method == Method::Get {
-        let path_only = url.split('?').next().unwrap_or("");
-        if path_only == "/showcase" {
-            let location = Header::from_bytes(&b"Location"[..], &b"/showcase/"[..]).unwrap();
-            let _ = request.respond(Response::from_string("").with_status_code(301).with_header(location));
-        } else if let Err(e) = handle_static(request, &web_root, project_name) {
-            log_error("SHOWCASE", &format!("{} handle_static: {}", req_ip, e));
-        }
         return Ok(());
     }
 
@@ -1704,7 +1712,7 @@ fn handle_upload(
         return Ok(());
     }
 
-    if project_name.starts_with('_') || project_name.eq_ignore_ascii_case(SHOWCASE_PROJECT) {
+    if is_reserved_project_name(&project_name) {
         log_warn(
             "DEPLOY",
             &format!("{} reserved project name '{}'", ip, project_name),
@@ -2131,6 +2139,243 @@ fn parse_byte_range(header: &str, total: u64) -> Option<(u64, u64)> {
     Some((start, end))
 }
 
+fn file_etag(path: &Path) -> String {
+    std::fs::metadata(path)
+        .ok()
+        .map(|m| {
+            let mt = m
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|d| d.as_millis())
+                .unwrap_or(0);
+            format!("\"{:x}-{:x}\"", m.len(), mt)
+        })
+        .unwrap_or_default()
+}
+
+fn respond_status(request: tiny_http::Request, code: u16, body: &str) -> Result<()> {
+    let response = Response::from_string(body.to_string()).with_status_code(code);
+    request.respond(response)?;
+    Ok(())
+}
+
+/// 内置演示的静态响应：ETag/304、Range、gzip 与安全头。
+#[allow(clippy::too_many_arguments)]
+fn respond_static_bytes(
+    request: tiny_http::Request,
+    content: Vec<u8>,
+    clean_path: &str,
+    cache_key: &str,
+    mime: &str,
+    etag: String,
+    access_msg: &str,
+) -> Result<()> {
+    let total = content.len() as u64;
+    let inm = request
+        .headers()
+        .iter()
+        .find(|h| h.field.equiv("If-None-Match"))
+        .map(|h| h.value.as_str().to_string());
+    let range = request
+        .headers()
+        .iter()
+        .find(|h| h.field.equiv("Range"))
+        .map(|h| h.value.as_str().to_string());
+    let accept_gzip = request
+        .headers()
+        .iter()
+        .find(|h| h.field.equiv("Accept-Encoding"))
+        .map(|h| h.value.as_str().to_ascii_lowercase().contains("gzip"))
+        .unwrap_or(false);
+    let cache_control = if is_immutable_asset(clean_path) {
+        "public, max-age=31536000, immutable"
+    } else {
+        "no-cache"
+    };
+
+    let mut gzip_used = false;
+    let mut response = if !etag.is_empty() && inm.as_deref() == Some(etag.as_str()) {
+        log_info("ACCESS", &format!("{}304 (etag)", access_msg));
+        Response::from_data(Vec::new()).with_status_code(304)
+    } else if let Some((start, end)) = range.as_deref().and_then(|h| parse_byte_range(h, total)) {
+        let part = content
+            .get(start as usize..=(end as usize))
+            .unwrap_or_default()
+            .to_vec();
+        log_info("ACCESS", &format!("{}206 (range {}-{})", access_msg, start, end));
+        let mut r = Response::from_data(part).with_status_code(206);
+        r.add_header(
+            Header::from_bytes(
+                &b"Content-Range"[..],
+                format!("bytes {}-{}/{}", start, end, total).as_bytes(),
+            )
+            .unwrap(),
+        );
+        r.add_header(Header::from_bytes(&b"Accept-Ranges"[..], &b"bytes"[..]).unwrap());
+        r
+    } else if accept_gzip && total >= 1024 && is_compressible(mime) {
+        log_info("ACCESS", &format!("{}200 gzip ({})", access_msg, mime));
+        gzip_used = true;
+        Response::from_data(gzip_cached(cache_key, &etag, &content))
+    } else {
+        log_info("ACCESS", &format!("{}200 ({})", access_msg, mime));
+        Response::from_data(content)
+    };
+
+    response.add_header(Header::from_bytes(&b"Content-Type"[..], mime.as_bytes()).unwrap());
+    response.add_header(
+        Header::from_bytes(&b"X-Content-Type-Options"[..], &b"nosniff"[..]).unwrap(),
+    );
+    response.add_header(
+        Header::from_bytes(&b"Cache-Control"[..], cache_control.as_bytes()).unwrap(),
+    );
+    if gzip_used {
+        response.add_header(
+            Header::from_bytes(&b"Content-Encoding"[..], &b"gzip"[..]).unwrap(),
+        );
+        response.add_header(
+            Header::from_bytes(&b"Vary"[..], &b"Accept-Encoding"[..]).unwrap(),
+        );
+    }
+    if !etag.is_empty() {
+        response.add_header(Header::from_bytes(&b"ETag"[..], etag.as_bytes()).unwrap());
+    }
+    request.respond(response)?;
+    Ok(())
+}
+
+fn is_reserved_project_name(name: &str) -> bool {
+    name.starts_with('_') || name.eq_ignore_ascii_case(SHOWCASE_PROJECT)
+}
+
+fn is_showcase_namespace(path: &str) -> bool {
+    path.trim_start_matches('/')
+        .split('/')
+        .next()
+        .map_or(false, |segment| segment.eq_ignore_ascii_case(SHOWCASE_PROJECT))
+}
+
+fn serve_showcase_three(
+    request: tiny_http::Request,
+    web_root: &Path,
+    rel: &str,
+    access_msg: &str,
+) -> Result<()> {
+    if !SHOWCASE_THREE_ASSETS.contains(&rel) {
+        log_info("ACCESS", &format!("{}404 (showcase three not allowed)", access_msg));
+        return respond_status(request, 404, "404 Not Found");
+    }
+    let base = web_root.join("_three");
+    let candidate = base.join(rel);
+    let Ok(base_canon) = base.canonicalize() else {
+        log_info("ACCESS", &format!("{}404 (shared three missing)", access_msg));
+        return respond_status(request, 404, "404 Not Found");
+    };
+    if !candidate.is_file() {
+        log_info("ACCESS", &format!("{}404 (shared three file missing)", access_msg));
+        return respond_status(request, 404, "404 Not Found");
+    }
+    let allowed = candidate
+        .canonicalize()
+        .map(|p| p.starts_with(&base_canon))
+        .unwrap_or(false);
+    if !allowed {
+        log_warn("ACCESS", &format!("{}403 (outside shared three)", access_msg));
+        return respond_status(request, 403, "403 Forbidden");
+    }
+    let content = match std::fs::read(&candidate) {
+        Ok(content) => content,
+        Err(e) => {
+            log_error("ACCESS", &format!("{}500: {}", access_msg, e));
+            return respond_status(request, 500, "500 Internal Server Error");
+        }
+    };
+    let mime = mime_type(Path::new(rel));
+    let etag = file_etag(&candidate);
+    let cache_key = format!("showcase-three:{}", rel);
+    respond_static_bytes(request, content, rel, &cache_key, mime, etag, access_msg)
+}
+
+fn handle_showcase(
+    request: tiny_http::Request,
+    url: &str,
+    method: &Method,
+    web_root: &Path,
+    enabled: bool,
+) -> Result<()> {
+    let ip = request_ip_trusted(&request);
+    let access_msg = format!("{} {} {} → ", ip, method, url);
+    if !enabled {
+        log_info("ACCESS", &format!("{}404 (showcase disabled)", access_msg));
+        return respond_status(request, 404, "404 Not Found");
+    }
+    if *method != Method::Get {
+        log_info("ACCESS", &format!("{}405 (showcase read-only)", access_msg));
+        let allow = Header::from_bytes(&b"Allow"[..], &b"GET"[..]).unwrap();
+        let response = Response::from_string("405 Method Not Allowed")
+            .with_status_code(405)
+            .with_header(allow);
+        request.respond(response)?;
+        return Ok(());
+    }
+
+    let path_only = url.split('?').next().unwrap_or(url);
+    let trimmed = path_only.trim_start_matches('/');
+    let (first, rest) = match trimmed.split_once('/') {
+        Some((first, rest)) => (first, Some(rest)),
+        None => (trimmed, None),
+    };
+    if !first.eq_ignore_ascii_case(SHOWCASE_PROJECT) {
+        return respond_status(request, 404, "404 Not Found");
+    }
+    let Some(rest) = rest else {
+        let location = Header::from_bytes(&b"Location"[..], &b"/showcase/"[..]).unwrap();
+        let response = Response::from_string("")
+            .with_status_code(301)
+            .with_header(location);
+        request.respond(response)?;
+        return Ok(());
+    };
+
+    let decoded = normalize_url_path(rest);
+    let clean_path = if decoded.is_empty() {
+        showcase_assets::INDEX_PATH.to_string()
+    } else {
+        decoded
+    };
+    if is_unsafe_static_path(&clean_path) {
+        let traversal = clean_path.split('/').any(|seg| seg == "..");
+        let (code, label, body) = if traversal {
+            (403, "403 (traversal)", "403 Forbidden")
+        } else {
+            (404, "404 (dotfile)", "404 Not Found")
+        };
+        log_warn("ACCESS", &format!("{}{}", access_msg, label));
+        return respond_status(request, code, body);
+    }
+
+    if let Some(rel) = clean_path.strip_prefix("three/") {
+        return serve_showcase_three(request, web_root, rel, &access_msg);
+    }
+    let Some(asset) = showcase_assets::lookup(&clean_path) else {
+        log_info("ACCESS", &format!("{}404", access_msg));
+        return respond_status(request, 404, "404 Not Found");
+    };
+    let mime = mime_type(Path::new(asset.path));
+    let etag = showcase_assets::etag(asset).to_string();
+    let cache_key = format!("showcase:{}", asset.path);
+    respond_static_bytes(
+        request,
+        asset.bytes.to_vec(),
+        &clean_path,
+        &cache_key,
+        mime,
+        etag,
+        &access_msg,
+    )
+}
+
 fn handle_static(request: tiny_http::Request, web_root: &Path, project_name: &str) -> Result<()> {
     let ip = request_ip_trusted(&request);
     let method = request.method().to_string();
@@ -2413,6 +2658,94 @@ pub fn serve_local(web_root: &Path, port_tx: std::sync::mpsc::Sender<u16>) -> Re
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn test_http(
+        addr: std::net::SocketAddr,
+        method: &str,
+        path: &str,
+        headers: &str,
+    ) -> (String, Vec<u8>) {
+        use std::io::{Read, Write};
+        let mut stream = std::net::TcpStream::connect(addr).unwrap();
+        let req = format!(
+            "{} {} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n{}\r\n",
+            method, path, headers
+        );
+        stream.write_all(req.as_bytes()).unwrap();
+        let mut raw = Vec::new();
+        stream.read_to_end(&mut raw).unwrap();
+        let split = raw
+            .windows(4)
+            .position(|w| w == b"\r\n\r\n")
+            .expect("response header terminator");
+        let head = String::from_utf8_lossy(&raw[..split]).to_string();
+        let mut body = raw[split + 4..].to_vec();
+        if head.to_ascii_lowercase().contains("transfer-encoding: chunked") {
+            let mut decoded = Vec::new();
+            let mut pos = 0;
+            while pos + 2 <= body.len() {
+                let Some(rel) = body[pos..].windows(2).position(|w| w == b"\r\n") else {
+                    break;
+                };
+                let size_text = std::str::from_utf8(&body[pos..pos + rel]).unwrap();
+                let Some(size) = usize::from_str_radix(size_text.split(';').next().unwrap().trim(), 16).ok() else {
+                    break;
+                };
+                pos += rel + 2;
+                if size == 0 || pos + size > body.len() {
+                    break;
+                }
+                decoded.extend_from_slice(&body[pos..pos + size]);
+                pos += size + 2;
+            }
+            body = decoded;
+        }
+        (head, body)
+    }
+
+    fn test_server(
+        web_root: PathBuf,
+        showcase_enabled: bool,
+        count: usize,
+    ) -> (std::net::SocketAddr, std::thread::JoinHandle<()>) {
+        let server = Server::http("127.0.0.1:0").unwrap();
+        let addr = match server.server_addr() {
+            tiny_http::ListenAddr::IP(a) => a,
+            other => panic!("unexpected listen addr: {other:?}"),
+        };
+        let handle = std::thread::spawn(move || {
+            let tokens = Arc::new(RwLock::new(HashMap::<String, String>::new()));
+            let ids = Arc::new(RwLock::new(HashMap::<String, String>::new()));
+            let versions = Arc::new(RwLock::new(HashMap::<String, u64>::new()));
+            let last_update = Arc::new(AtomicU64::new(0));
+            let deploy_limiter = Arc::new(RateLimiter::new());
+            let browser_limiter = Arc::new(RateLimiter::new());
+            for _ in 0..count {
+                let Ok(Some(request)) = server.recv_timeout(Duration::from_secs(5)) else {
+                    break;
+                };
+                let url = request.url().to_string();
+                let method = request.method().clone();
+                let ip = request_ip(&request);
+                let _ = handle_request(
+                    request,
+                    url,
+                    method,
+                    ip,
+                    Some("deploy-token".to_string()),
+                    tokens.clone(),
+                    ids.clone(),
+                    versions.clone(),
+                    web_root.clone(),
+                    last_update.clone(),
+                    deploy_limiter.clone(),
+                    browser_limiter.clone(),
+                    showcase_enabled,
+                );
+            }
+        });
+        (addr, handle)
+    }
 
     #[test]
     fn parse_byte_range_cases() {
@@ -2716,7 +3049,7 @@ Loaded config: Settings { environment: None, immutable_store: ImmutableStoreSett
 
     #[test]
     fn index_page_has_brand_and_features() {
-        let html = index_page_html();
+        let html = index_page_html(false);
         assert!(html.contains("Keinestamp"));
         assert!(html.contains("Lore Progress Board"));
         assert!(html.contains("data-theme"));
@@ -2738,24 +3071,171 @@ Loaded config: Settings { environment: None, immutable_store: ImmutableStoreSett
     }
 
     #[test]
-    fn showcase_button_only_shown_when_site_exists() {
-        let dir = std::env::temp_dir().join(format!(
-            "keinestamp_showcase_button_{}",
-            std::process::id()
-        ));
-        let _ = std::fs::remove_dir_all(&dir);
-        assert!(!has_showcase_site(&dir));
+    fn showcase_button_follows_enable_flag() {
         assert!(showcase_link_html(false).is_empty());
-        std::fs::create_dir_all(dir.join(SHOWCASE_PROJECT)).unwrap();
-        std::fs::write(dir.join(SHOWCASE_PROJECT).join("index.html"), "demo").unwrap();
-        assert!(has_showcase_site(&dir));
-        assert!(showcase_link_html(true).contains("/showcase/"));
-        assert!(showcase_link_html(true).contains("时间线演示"));
-        assert!(INDEX_HTML_TEMPLATE.contains("{showcase_link}"));
-        let page = INDEX_HTML_TEMPLATE.replace("{showcase_link}", showcase_link_html(true));
-        assert!(page.contains("class=\"hero-demo\""));
-        assert!(!page.contains("class=\"demo-card\""));
+        let disabled = index_page_html(false);
+        assert!(!disabled.contains("class=\"hero-demo\""));
+        assert!(!disabled.contains("href=\"/showcase/\""));
+        assert!(!disabled.contains("{showcase_link}"));
+        let enabled = index_page_html(true);
+        assert_eq!(enabled.matches("class=\"hero-demo\"").count(), 1);
+        assert!(enabled.contains("href=\"/showcase/\""));
+        assert!(enabled.contains("时间线演示"));
+        assert!(!enabled.contains("{showcase_link}"));
+        assert!(!enabled.contains("class=\"demo-card\""));
+    }
+
+    #[test]
+    fn showcase_namespace_and_reserved_names_are_case_insensitive() {
+        for path in ["/showcase", "/showcase/", "/showcase/rollback", "/Showcase/x", "//showcase/a"] {
+            assert!(is_showcase_namespace(path), "{path} should be showcase namespace");
+        }
+        for path in ["/", "/showcasex/", "/proj/showcase/", "/other/"] {
+            assert!(!is_showcase_namespace(path), "{path} must not be showcase namespace");
+        }
+        for name in ["showcase", "ShowCase", "_three", "_showcase"] {
+            assert!(is_reserved_project_name(name), "{name} should be reserved");
+        }
+        for name in ["showcase2", "my-proj", "demoproject"] {
+            assert!(!is_reserved_project_name(name), "{name} should be allowed");
+        }
+    }
+
+    #[test]
+    fn showcase_enabled_serves_embedded_assets_and_blocks_tenant_paths() -> Result<()> {
+        let dir = std::env::temp_dir().join(format!("ks_showcase_http_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("showcase"))?;
+        std::fs::create_dir_all(dir.join("other"))?;
+        std::fs::write(
+            dir.join("showcase").join("index.html"),
+            "DISK-CONTENT-MUST-NOT-BE-SERVED",
+        )?;
+        std::fs::write(dir.join("other").join("index.html"), "ORDINARY")?;
+        three_assets::ensure_threejs(&dir.join("_three"))?;
+        std::fs::write(
+            dir.join("_three").join("secret-not-listed.txt"),
+            "THREE-SECRET",
+        )?;
+
+        let (addr, handle) = test_server(dir.clone(), true, 15);
+        let ok = |head: &str, code: &str| {
+            assert!(
+                head.starts_with(&format!("HTTP/1.1 {}", code)),
+                "unexpected response: {}",
+                head
+            );
+        };
+
+        let (h, b) = test_http(addr, "GET", "/", "");
+        ok(&h, "200");
+        let home = String::from_utf8_lossy(&b);
+        assert!(home.contains("class=\"hero-demo\""));
+        assert!(home.contains("href=\"/showcase/\""));
+        assert!(home.contains("时间线演示"));
+
+        let (h, _) = test_http(addr, "GET", "/showcase", "");
+        ok(&h, "301");
+        assert!(h.to_ascii_lowercase().contains("location: /showcase/"));
+
+        let embedded_index = showcase_assets::lookup("").unwrap().bytes;
+        let (h, b) = test_http(addr, "GET", "/showcase/", "");
+        ok(&h, "200");
+        assert_eq!(b.as_slice(), embedded_index, "must serve embedded index, not web_root/showcase");
+        let (h, b) = test_http(addr, "GET", "/Showcase/", "");
+        ok(&h, "200");
+        assert_eq!(b.as_slice(), embedded_index, "case variant must also be the built-in demo");
+
+        let (h, b) = test_http(addr, "GET", "/showcase/timeline.json", "");
+        ok(&h, "200");
+        assert!(h.to_ascii_lowercase().contains("content-type: application/json"));
+        assert_eq!(b.as_slice(), showcase_assets::lookup("timeline.json").unwrap().bytes);
+        let (h, _) = test_http(addr, "GET", "/showcase/missing.jpg", "");
+        ok(&h, "404");
+
+        let image_path = "/showcase/previews_image/model_v1.jpg";
+        let (h, b) = test_http(addr, "GET", image_path, "");
+        ok(&h, "200");
+        assert_eq!(b.as_slice(), showcase_assets::lookup("previews_image/model_v1.jpg").unwrap().bytes);
+        assert!(h.to_ascii_lowercase().contains("cache-control: public, max-age=31536000, immutable"));
+        let etag = h
+            .lines()
+            .find(|l| l.to_ascii_lowercase().starts_with("etag:"))
+            .and_then(|l| l.split_once(':'))
+            .map(|(_, v)| v.trim().to_string())
+            .expect("image response must carry an ETag");
+        let (h, _) = test_http(addr, "GET", image_path, &format!("If-None-Match: {}\r\n", etag));
+        ok(&h, "304");
+
+        let three_disk = std::fs::read(dir.join("_three").join("controls").join("OrbitControls.js"))?;
+        let (h, b) = test_http(addr, "GET", "/showcase/three/controls/OrbitControls.js", "");
+        ok(&h, "200");
+        assert_eq!(b, three_disk);
+        assert!(h.to_ascii_lowercase().contains("content-type: application/javascript"));
+
+        let (h, _) = test_http(addr, "GET", "/showcase/three/secret-not-listed.txt", "");
+        ok(&h, "404");
+        let (h, _) = test_http(addr, "GET", "/showcase/%2e%2e/Cargo.toml", "");
+        ok(&h, "403");
+        let (h, _) = test_http(addr, "GET", "/showcase/.keinestamp.toml", "");
+        ok(&h, "404");
+
+        let (h, _) = test_http(
+            addr,
+            "POST",
+            "/showcase/rollback",
+            "Authorization: Bearer deploy-token\r\n",
+        );
+        ok(&h, "405");
+        assert!(h.to_ascii_lowercase().contains("allow: get"));
+
+        let (h, _) = test_http(addr, "GET", "/showcase/version", "");
+        ok(&h, "404");
+        let (h, _) = test_http(addr, "GET", "/other/", "Accept: application/json\r\n");
+        ok(&h, "401");
+
+        handle.join().unwrap();
+        assert!(
+            !dir.join(".history").join("showcase").exists(),
+            "showcase must never reach rollback history"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
+    }
+
+    #[test]
+    fn showcase_disabled_returns_404_and_hides_homepage_button() -> Result<()> {
+        let dir = std::env::temp_dir().join(format!("ks_showcase_off_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("showcase"))?;
+        std::fs::write(
+            dir.join("showcase").join("index.html"),
+            "DISK-CONTENT-MUST-NOT-BE-SERVED",
+        )?;
+        let (addr, handle) = test_server(dir.clone(), false, 4);
+
+        let (h, b) = test_http(addr, "GET", "/showcase/", "");
+        assert!(h.starts_with("HTTP/1.1 404"), "disabled showcase must be 404: {h}");
+        assert!(!String::from_utf8_lossy(&b).contains("DISK-CONTENT"));
+        let (h, _) = test_http(addr, "GET", "/Showcase/", "");
+        assert!(h.starts_with("HTTP/1.1 404"), "case variant must also be 404: {h}");
+        let (h, _) = test_http(
+            addr,
+            "POST",
+            "/showcase/rollback",
+            "Authorization: Bearer deploy-token\r\n",
+        );
+        assert!(h.starts_with("HTTP/1.1 404"), "disabled namespace must not reach rollback: {h}");
+        let (h, b) = test_http(addr, "GET", "/", "");
+        assert!(h.starts_with("HTTP/1.1 200"), "homepage still renders: {h}");
+        let home = String::from_utf8_lossy(&b);
+        assert!(!home.contains("class=\"hero-demo\""));
+        assert!(!home.contains("href=\"/showcase/\""));
+
+        handle.join().unwrap();
+        assert!(!dir.join(".history").join("showcase").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(())
     }
 
     #[test]
@@ -2814,6 +3294,7 @@ web_root = "web-root"
         assert_eq!(config.host, "127.0.0.1");
         assert_eq!(config.port, 8888);
         assert_eq!(config.deploy_token.as_deref(), Some("abc123"));
+        assert!(!config.enable_showcase, "enable_showcase must default to false");
         // 相对 web_root → 解析为程序所在目录下（便携部署）
         let expected = crate::app_config::exe_dir().join("web-root");
         assert_eq!(config.web_root, expected);
@@ -2823,12 +3304,13 @@ web_root = "web-root"
         std::fs::write(
             &config_path,
             format!(
-                "host = \"127.0.0.1\"\nport = 8888\ndeploy_token = \"abc123\"\nweb_root = \"{}\"\n",
+                "host = \"127.0.0.1\"\nport = 8888\ndeploy_token = \"abc123\"\nweb_root = \"{}\"\nenable_showcase = true\n",
                 abs_str
             ),
         )?;
         let config = load_config(&config_path)?;
         assert_eq!(config.web_root, abs_path);
+        assert!(config.enable_showcase, "explicit enable_showcase = true should be parsed");
         std::fs::remove_dir_all(&dir)?;
         Ok(())
     }

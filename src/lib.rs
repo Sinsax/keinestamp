@@ -15,6 +15,7 @@ pub mod psd_thumbnail;
 pub mod push;
 pub mod recent;
 pub mod serve;
+pub mod showcase_assets;
 pub mod tag_groups;
 pub mod three_assets;
 pub mod timeline;

@@ -52,11 +52,13 @@ deploy_token = "<random-long-token>"  # required: upload / health-check auth; em
 web_root = "web-root"         # relative = relative to the program dir; absolute paths allowed
 trust_proxy = true            # behind a reverse proxy: trust X-Forwarded-For / X-Forwarded-Proto
 enable_loreserver = false     # optional: spawn the bundled loreserver (LAN backup)
+enable_showcase = false       # optional: built-in /showcase/ demo (off by default; public, read-only, no login)
 site_name = "My Studio"       # optional: landing page title (default Keinestamp)
 ```
 
 > An empty or whitespace-only `deploy_token` would let `Authorization: Bearer ` authenticate
 > blindly, so serve refuses to start.
+> `enable_showcase` is off by default. Set it to `true` to show the timeline-demo entry on the homepage and serve the built-in public, read-only `/showcase/` site from the binary. The demo never writes to `web_root`, cannot be uploaded to or rolled back, and `/showcase/` returns 404 while disabled.
 
 ---
 

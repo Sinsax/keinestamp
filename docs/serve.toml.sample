@@ -24,6 +24,9 @@ web_root = "web-root"
 # 是否启用备份服务器（loreserver）。关闭时只做网页托管。
 enable_loreserver = false
 
+# 内置时间线演示（/showcase/）：默认关闭；设为 true 后公开只读，无需登录。
+enable_showcase = false
+
 # 反向代理后面（Caddy / nginx）时打开：按 X-Forwarded-Proto 判断 https，
 # 决定登录 cookie 是否带 Secure
 trust_proxy = false

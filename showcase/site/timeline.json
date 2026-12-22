@@ -1,0 +1,233 @@
+{
+  "version": 2,
+  "project": "桌边理线槽",
+  "entries": [
+    {
+      "id": "d98da79e8627d97b27655de477d77617e376117d00395bfb81c5c61f9731c1c5",
+      "timestamp": "2026-11-04T20:10:00+08:00",
+      "author": "Keinestamp Demo",
+      "message": "量了桌沿：28 mm，先记下需求和限制。",
+      "files": [
+        "README.md",
+        "notes/measure.md"
+      ],
+      "file_status": [
+        "A",
+        "A"
+      ],
+      "preview": "",
+      "preview_type": "",
+      "previews": [],
+      "preview_errors": [],
+      "tag": "需求",
+      "tags": [
+        "测量"
+      ],
+      "tag_category": "brief",
+      "milestone": false,
+      "preview_enabled": false,
+      "superseded": false,
+      "parent": ""
+    },
+    {
+      "id": "a0029201609b49c0aa4842419509dc90e5aba677ec3d4e02954c3677ada6b01c",
+      "timestamp": "2026-11-05T22:35:00+08:00",
+      "author": "Keinestamp Demo",
+      "message": "第一版草图：夹在桌沿，前口放低。",
+      "files": [
+        "sketch/sketch.jpg",
+        "notes/sketch.md"
+      ],
+      "file_status": [
+        "A",
+        "A"
+      ],
+      "preview": "previews_image/sketch.jpg",
+      "preview_type": "image",
+      "previews": [
+        {
+          "file": "sketch/sketch.jpg",
+          "path": "previews_image/sketch.jpg",
+          "type": "image",
+          "enabled": true
+        }
+      ],
+      "preview_errors": [],
+      "tag": "草图",
+      "tags": [
+        "草图"
+      ],
+      "tag_category": "sketch",
+      "milestone": false,
+      "preview_enabled": true,
+      "superseded": false,
+      "parent": "d98da79e8627d97b27655de477d77617e376117d00395bfb81c5c61f9731c1c5"
+    },
+    {
+      "id": "43f6a8ddf7a6466349860db792dd9543716bb5b1dd09ea94350a82eb2c076848",
+      "timestamp": "2026-11-07T15:20:00+08:00",
+      "author": "Keinestamp Demo",
+      "message": "白模 v1：140 × 60 × 36 mm。",
+      "files": [
+        "notes/model.md",
+        "model/cable_tray_v1.glb",
+        "model/model_v1_turn.mp4",
+        "model/model_v1.jpg"
+      ],
+      "file_status": [
+        "A",
+        "A",
+        "A",
+        "A"
+      ],
+      "preview": "previews_image/model_v1.jpg",
+      "preview_type": "image",
+      "previews": [
+        {
+          "file": "model/model_v1.jpg",
+          "path": "previews_image/model_v1.jpg",
+          "type": "image",
+          "enabled": true
+        },
+        {
+          "file": "model/cable_tray_v1.glb",
+          "path": "previews_glb/cable_tray_v1.glb",
+          "type": "glb",
+          "enabled": true
+        },
+        {
+          "file": "model/model_v1_turn.mp4",
+          "path": "previews_video/model_v1_turn_poster.jpg",
+          "type": "video",
+          "enabled": true
+        }
+      ],
+      "preview_errors": [],
+      "tag": "建模",
+      "tags": [
+        "白模"
+      ],
+      "tag_category": "model",
+      "milestone": true,
+      "preview_enabled": true,
+      "superseded": false,
+      "parent": "a0029201609b49c0aa4842419509dc90e5aba677ec3d4e02954c3677ada6b01c"
+    },
+    {
+      "id": "5a762b96f47f82a3c94e54b2ca76989d3968d3a02f1073c0b3fc46802665e928",
+      "timestamp": "2026-11-09T19:05:00+08:00",
+      "author": "Keinestamp Demo",
+      "message": "打印第一件试装：能夹住，插排有点挤。",
+      "files": [
+        "notes/test-fit.md",
+        "sample/print_test.jpg"
+      ],
+      "file_status": [
+        "A",
+        "A"
+      ],
+      "preview": "previews_image/print_test.jpg",
+      "preview_type": "image",
+      "previews": [
+        {
+          "file": "sample/print_test.jpg",
+          "path": "previews_image/print_test.jpg",
+          "type": "image",
+          "enabled": true
+        }
+      ],
+      "preview_errors": [],
+      "tag": "打样",
+      "tags": [
+        "试装"
+      ],
+      "tag_category": "sample",
+      "milestone": false,
+      "preview_enabled": true,
+      "superseded": false,
+      "parent": "43f6a8ddf7a6466349860db792dd9543716bb5b1dd09ea94350a82eb2c076848"
+    },
+    {
+      "id": "425b781eefebe9d70e6814eaebb078c7e999e539953ce32ee327f992bcf3ffb7",
+      "timestamp": "2026-11-11T21:30:00+08:00",
+      "author": "Keinestamp Demo",
+      "message": "v2：内宽加 8 mm，补上两片防滑垫。",
+      "files": [
+        "model/model_v2.jpg",
+        "README.md",
+        "notes/revision.md",
+        "model/cable_tray_final.glb"
+      ],
+      "file_status": [
+        "A",
+        "M",
+        "A",
+        "A"
+      ],
+      "preview": "previews_image/model_v2.jpg",
+      "preview_type": "image",
+      "previews": [
+        {
+          "file": "model/model_v2.jpg",
+          "path": "previews_image/model_v2.jpg",
+          "type": "image",
+          "enabled": true
+        },
+        {
+          "file": "model/cable_tray_final.glb",
+          "path": "previews_glb/cable_tray_final.glb",
+          "type": "glb",
+          "enabled": true
+        }
+      ],
+      "preview_errors": [],
+      "tag": "修改",
+      "tags": [
+        "v2"
+      ],
+      "tag_category": "revision",
+      "milestone": true,
+      "preview_enabled": true,
+      "superseded": false,
+      "parent": "5a762b96f47f82a3c94e54b2ca76989d3968d3a02f1073c0b3fc46802665e928"
+    },
+    {
+      "id": "6f2a726b21d3affc0fdfad7a4b84fef5a425fcd9ec4a3837deef4d10e8b1219f",
+      "timestamp": "2026-11-13T18:15:00+08:00",
+      "author": "Keinestamp Demo",
+      "message": "上桌：两根线收好了，桌面空了。",
+      "files": [
+        "README.md",
+        "photo/final_desk.jpg",
+        "notes/final.md"
+      ],
+      "file_status": [
+        "M",
+        "A",
+        "A"
+      ],
+      "preview": "previews_image/final_desk.jpg",
+      "preview_type": "image",
+      "previews": [
+        {
+          "file": "photo/final_desk.jpg",
+          "path": "previews_image/final_desk.jpg",
+          "type": "image",
+          "enabled": true
+        }
+      ],
+      "preview_errors": [],
+      "tag": "成品",
+      "tags": [
+        "成品"
+      ],
+      "tag_category": "final",
+      "milestone": false,
+      "preview_enabled": true,
+      "superseded": false,
+      "parent": "425b781eefebe9d70e6814eaebb078c7e999e539953ce32ee327f992bcf3ffb7"
+    }
+  ],
+  "rollback_marker": null,
+  "removed_entries": []
+}

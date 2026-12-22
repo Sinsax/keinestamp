@@ -47,10 +47,12 @@ deploy_token = "<随机长令牌>"  # 必填：上传 / 健康检查认证；为
 web_root = "web-root"         # 相对 = 相对程序目录；也可写绝对路径
 trust_proxy = true            # 反代场景：信任 X-Forwarded-For / X-Forwarded-Proto
 enable_loreserver = false     # 可选：拉起内置 loreserver（局域网备份）
+enable_showcase = false       # 可选：内置时间线演示 /showcase/（默认关闭；公开只读，无需登录）
 site_name = "My Studio"       # 可选：网页首页标题（默认 Keinestamp）
 ```
 
 > `deploy_token` 为空或纯空白会让 `Authorization: Bearer ` 直接通过认证，serve 会拒绝启动。
+> `enable_showcase` 默认关闭；设为 `true` 后，首页显示“时间线演示”入口，`/showcase/` 提供随二进制内置的公开只读演示。演示不写入 `web_root`，不能上传或回滚，关闭时 `/showcase/` 返回 404。
 
 ---
 
