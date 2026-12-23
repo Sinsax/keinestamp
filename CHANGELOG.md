@@ -42,6 +42,8 @@
 - **Windows 主题涟漪与过渡**：修复 WebView2 下只有锐利红环（用位图 mask 统一为柔化红晕），
   以及主题切换时全元素文字重绘导致的掉帧
 - **隐私与发布卫生**：移除文档与源码中的个人用户名、机器路径以及泄露路径的调试输出；发布二进制不再嵌入项目绝对路径（编译期 lore 路径改为相对路径）
+- **Linux 安装包**：修复 AppImage / deb / rpm / pacman 启动时只在 `resource_dir/lore-bin` 查找捆绑 Lore，
+  未命中实际资源目录 `resource_dir/resources/lore-bin`，导致提示「缺少 Lore 环境」
 
 ## [0.5.2] - 2026-11-03
 

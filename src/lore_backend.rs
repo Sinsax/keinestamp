@@ -20,6 +20,18 @@ pub fn set_bundled_lore_dir(dir: PathBuf) {
     let _ = BUNDLED_LORE_DIR.set(dir);
 }
 
+/// 在 Tauri 资源目录下定位捆绑 lore：
+/// - 安装包/AppImage：资源保留相对结构，lore 在 `resource_dir/resources/lore-bin`
+/// - 开发构建（Cargo 输出目录）/旧布局：`resource_dir/lore-bin`
+pub fn bundled_lore_dir_in(resource_dir: &Path) -> Option<PathBuf> {
+    [
+        resource_dir.join("resources").join("lore-bin"),
+        resource_dir.join("lore-bin"),
+    ]
+    .into_iter()
+    .find(|p| p.is_dir())
+}
+
 /// 捆绑目录查找：显式注入（Tauri 安装包）→ exe 同目录 lore-bin（分发两件套）→ 编译期注入（dev 构建路径）
 pub fn bundled_lore_dir() -> Option<PathBuf> {
     if let Some(d) = BUNDLED_LORE_DIR.get() {
@@ -1634,6 +1646,31 @@ M a.txt (M)
         assert_eq!(parse_lore_version("garbage no version"), None);
         assert_eq!(parse_lore_version(""), None);
         assert_eq!(parse_lore_version("1.2"), None);
+    }
+
+    #[test]
+    fn test_bundled_lore_dir_in_resource_layout() {
+        // Tauri 安装包 / AppImage：resource_dir 是 <prefix>/usr/lib/<productName>，
+        // 资源保留相对结构放在 resources/lore-bin
+        let installed = tmp_root("bundled_resource_layout");
+        std::fs::create_dir_all(installed.join("resources").join("lore-bin")).unwrap();
+        assert_eq!(
+            bundled_lore_dir_in(&installed),
+            Some(installed.join("resources").join("lore-bin"))
+        );
+        // 开发构建 / 旧布局：resource_dir 直接包含 lore-bin
+        let dev = tmp_root("bundled_flat_layout");
+        std::fs::create_dir_all(dev.join("lore-bin")).unwrap();
+        assert_eq!(
+            bundled_lore_dir_in(&dev),
+            Some(dev.join("lore-bin"))
+        );
+        // 两个布局都没有时不返回路径
+        let missing = tmp_root("bundled_missing_layout");
+        assert_eq!(bundled_lore_dir_in(&missing), None);
+        let _ = std::fs::remove_dir_all(&installed);
+        let _ = std::fs::remove_dir_all(&dev);
+        let _ = std::fs::remove_dir_all(&missing);
     }
 
     #[test]

@@ -1814,9 +1814,12 @@ pub fn run() {
         .setup(|app| {
             use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 
-            // 注入捆绑目录（安装包 resources/lore-bin；编译期注入的路径是构建机路径，运行时以资源目录为准）
+            // 注入捆绑目录（安装包/AppImage 在 resource_dir/resources/lore-bin；
+            // 开发构建是 resource_dir/lore-bin；编译期注入的路径是构建机路径，运行时以资源目录为准）
             if let Ok(res_dir) = app.path().resource_dir() {
-                keinestamp::lore_backend::set_bundled_lore_dir(res_dir.join("lore-bin"));
+                if let Some(dir) = keinestamp::lore_backend::bundled_lore_dir_in(&res_dir) {
+                    keinestamp::lore_backend::set_bundled_lore_dir(dir);
+                }
             }
 
             let menu = tray_menu(app.handle())?;
